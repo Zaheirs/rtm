@@ -33,6 +33,8 @@
 
   /** Muat ulang boot dari server (hanya kirim data bila versinya berubah). */
   App.segarkanBoot = async function (paksa) {
+    // Bundel boot baru sudah ikut di respons simpan barusan → cukup gambar ulang, tanpa ke server
+    if (API.bootBaru && Date.now() - API.bootBaru < 8000) { API.bootBaru = 0; App.renderShell(true); return true; }
     try {
       const j = await API.call('boot', { ver: paksa ? '' : (App.d && App.d.ver) });
       if (j.data && j.data.sama) return false;
@@ -139,27 +141,54 @@
     const v = await modal({
       judul: 'Akun saya',
       isi: '<div class="row"><div class="av lg">' + esc(inisial(u.nama)) + '</div><div><h3>' + esc(u.nama) + '</h3><div class="muted">' + esc(u.email) + '</div><div class="small muted">' + esc(labelPeran()) + '</div></div></div>' +
-        '<div class="kv small"><dt>Versi aplikasi</dt><dd>1.0.0</dd><dt>Semester aktif</dt><dd>' + esc(App.d.sem) + '</dd></div>',
-      tombol: [{ label: ic('refresh', 'sm') + 'Muat ulang data', val: 'muat' }].concat(App.installEvt ? [{ label: ic('download', 'sm') + 'Pasang aplikasi', val: 'pasang' }] : []).concat(u.darurat ? [] : [{ label: ic('key', 'sm') + 'Ganti sandi', val: 'sandi' }]).concat([{ label: ic('logout', 'sm') + 'Keluar', cls: 'danger-out', val: 'keluar' }])
+        '<div class="kv small"><dt>Versi aplikasi</dt><dd>1.0.2</dd><dt>Semester aktif</dt><dd>' + esc(App.d.sem) + '</dd></div>',
+      tombol: [{ label: ic('refresh', 'sm') + 'Muat ulang data', val: 'muat' }].concat(App.installEvt ? [{ label: ic('download', 'sm') + 'Pasang aplikasi', val: 'pasang' }] : []).concat(u.darurat ? [] : [{ label: ic('key', 'sm') + 'Ganti sandi / PIN', val: 'sandi' }]).concat([{ label: ic('logout', 'sm') + 'Keluar', cls: 'danger-out', val: 'keluar' }])
     });
     if (v === 'muat') { API.Store.bersihLama(); await App.segarkanBoot(true); toast('Data dimuat ulang'); }
     if (v === 'pasang' && App.installEvt) { App.installEvt.prompt(); App.installEvt = null; }
-    if (v === 'sandi') gantiSandi();
+    if (v === 'sandi') gantiSandi({});
     if (v === 'keluar') keluar();
   }
-  async function gantiSandi() {
-    await modal({
-      judul: 'Ganti kata sandi',
-      isi: '<div class="field"><label>Sandi lama</label><input class="inp" type="password" id="s1" autocomplete="current-password"></div><div class="field"><label>Sandi baru</label><input class="inp" type="password" id="s2" autocomplete="new-password"><span class="hint">Minimal 8 karakter, berisi huruf dan angka.</span></div><div class="field"><label>Ulangi sandi baru</label><input class="inp" type="password" id="s3" autocomplete="new-password"></div>',
-      tombol: [{ label: 'Batal', val: null }, { label: 'Simpan', cls: 'gold', val: 1 }],
+  /** Ganti sandi → PIN 6 angka (disarankan) atau kata sandi. lama: sandi yang baru saja dipakai masuk (bila ada). */
+  async function gantiSandi(opsi) {
+    opsi = opsi || {};
+    let mode = 'pin';
+    const isi = () => '<p style="margin:0" class="muted">' + (opsi.awal ? 'Anda masuk dengan <b>sandi bawaan</b> dari admin. Demi keamanan, buat <b>PIN 6 angka</b> pribadi yang mudah Anda ingat untuk masuk berikutnya.' : 'Pilih PIN 6 angka atau kata sandi baru.') + '</p>' +
+      '<div class="seg" id="sMode"><button type="button" data-v="pin" class="' + (mode === 'pin' ? 'on' : '') + '">PIN 6 angka</button><button type="button" data-v="sandi" class="' + (mode === 'sandi' ? 'on' : '') + '">Kata sandi</button></div>' +
+      (opsi.lama ? '' : '<div class="field"><label for="s1">Sandi lama</label><input class="inp" type="password" id="s1" autocomplete="current-password"></div>') +
+      (mode === 'pin'
+        ? '<div class="field"><label for="s2">PIN baru</label><input class="inp mono" type="password" id="s2" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="••••••" style="font-size:20px;letter-spacing:.4em"><span class="hint">Tepat 6 angka. Hindari angka berulang/berurutan (111111, 123456) dan tanggal lahir.</span></div><div class="field"><label for="s3">Ulangi PIN</label><input class="inp mono" type="password" id="s3" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="••••••" style="font-size:20px;letter-spacing:.4em"></div>'
+        : '<div class="field"><label for="s2">Kata sandi baru</label><input class="inp" type="password" id="s2" autocomplete="new-password"><span class="hint">Minimal 8 karakter, berisi huruf dan angka.</span></div><div class="field"><label for="s3">Ulangi kata sandi</label><input class="inp" type="password" id="s3" autocomplete="new-password"></div>');
+    const r = await modal({
+      judul: opsi.awal ? 'Buat PIN Anda' : 'Ganti sandi / PIN',
+      isi: '<div id="sandiBox" style="display:grid;gap:14px">' + isi() + '</div>',
+      tombol: [{ label: opsi.awal ? 'Nanti saja' : 'Batal', val: null }, { label: ic('key', 'sm') + 'Simpan', cls: 'gold', val: 1 }],
+      siap: (ov) => {
+        const pasang = () => {
+          $$('#sMode button', ov).forEach(b => b.onclick = () => { mode = b.dataset.v; $('#sandiBox', ov).innerHTML = isi(); pasang(); const f = $(opsi.lama ? '#s2' : '#s1', ov); if (f) f.focus(); });
+          $$('input[inputmode=numeric]', ov).forEach(i => i.oninput = () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); });
+        };
+        pasang();
+      },
       sebelum: async (v, ov) => {
-        const a = $('#s1', ov).value, b = $('#s2', ov).value;
-        if (b !== $('#s3', ov).value) throw new Error('Ulangi sandi baru tidak sama.');
-        const j = await API.call('sandi.ganti', { lama: a, baru: b }, { tulis: true });
-        toast(j.message);
+        const lama = opsi.lama || $('#s1', ov).value, b = $('#s2', ov).value;
+        if (!lama) throw new Error('Isi sandi lama.');
+        if (mode === 'pin' && !/^\d{6}$/.test(b)) throw new Error('PIN harus tepat 6 angka.');
+        if (b !== $('#s3', ov).value) throw new Error(mode === 'pin' ? 'Ulangi PIN tidak sama.' : 'Ulangi kata sandi tidak sama.');
+        const j = await API.call('sandi.ganti', { lama, baru: b }, { tulis: true });
+        App.d.user.harusGanti = false;
+        const c = API.Store.get('boot'); if (c && c.d) { c.d.user.harusGanti = false; API.Store.set('boot', c.d); }
+        toast(j.message, 'success', 5000);
       }
     });
+    if (r === null && opsi.awal) toast('Anda bisa membuat PIN kapan saja lewat foto profil → Ganti sandi / PIN.', 'info', 5000);
   }
+  /** Tawarkan PIN sekali per sesi bila akun masih memakai sandi bawaan/hasil reset admin. */
+  App.tawarkanPin = function (lama) {
+    if (!App.d || !App.d.user || App.d.user.darurat || !App.d.user.harusGanti || App._pinDitawarkan) return;
+    App._pinDitawarkan = true;
+    setTimeout(() => gantiSandi({ awal: true, lama }), 300);
+  };
   async function keluar() {
     if (!(await UI.konfirmasi('Keluar dari RTM?', 'Data yang tersimpan di perangkat ini akan dihapus.', 'Keluar', 'danger'))) return;
     API.Sesi.hapus(); API.Store.hapusSemua(); location.hash = ''; location.reload();
@@ -182,7 +211,7 @@
       (pesan ? '<div class="banner warn" style="margin:0">' + ic('warn') + '<div>' + esc(pesan) + '</div></div>' : '') +
       cekKonfig() +
       '<div class="field"><label for="em">Email</label><div class="inp-ic">' + ic('mail', 'sm') + '<input class="inp" id="em" type="text" inputmode="email" autocomplete="username" placeholder="nama@mimu10sebaya.sch.id" required></div></div>' +
-      '<div class="field"><label for="pw">Kata sandi</label><div class="inp-ic">' + ic('lock', 'sm') + '<input class="inp" id="pw" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required><button type="button" class="btn ghost ic eye" id="eye" aria-label="Tampilkan sandi">' + ic('eye', 'sm') + '</button></div><span class="hint">Lupa sandi? Minta admin/operator membuat sandi baru.</span></div>' +
+      '<div class="field"><label for="pw">Kata sandi / PIN</label><div class="inp-ic">' + ic('lock', 'sm') + '<input class="inp" id="pw" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi atau PIN" required><button type="button" class="btn ghost ic eye" id="eye" aria-label="Tampilkan sandi">' + ic('eye', 'sm') + '</button></div><span class="hint">Lupa sandi? Minta admin/operator membuat sandi baru.</span></div>' +
       '<button class="btn gold block" style="height:46px" id="bMasuk">Masuk ' + ic('arrow', 'sm') + '</button>' +
       '<div class="sep"></div><a href="#wali" class="row" style="justify-content:center;font-weight:600" id="keWali">Wali murid? Masuk di sini ' + ic('arrow', 'sm') + '</a></div></form>' +
       '<div class="auth-foot">© ' + new Date().getFullYear() + ' MIMU 10 Sebaya · Sistem Rapor Terpadu</div></div></div>';
@@ -200,6 +229,7 @@
           if (j.data.boot.pengaturan.LOGO) API.Store.set('logo', j.data.boot.pengaturan.LOGO);
           mulaiStaf(j.data.boot);
           toast('Selamat datang, ' + j.data.boot.user.nama);
+          App.tawarkanPin(pw);
         } catch (err) { toast(err.message, 'error'); }
       });
     };
@@ -224,9 +254,9 @@
     if (s && s.peran === 'wali') return Portal.mulai();
     if (s && s.peran === 'staf') {
       const c = API.Store.get('boot');
-      if (c && c.d) { mulaiStaf(c.d); App.segarkanBoot(); return; }
+      if (c && c.d) { mulaiStaf(c.d); App.segarkanBoot().then(() => App.tawarkanPin()); return; }
       $('#app').innerHTML = '<div class="auth"><div class="empty"><div class="ill">' + ic('refresh') + '</div><b>Memuat data…</b></div></div>';
-      API.call('boot', {}).then(j => { API.Store.set('boot', j.data); mulaiStaf(j.data); }).catch(e => { if (e.code !== 'AUTH') loginStaf(e.message); });
+      API.call('boot', {}).then(j => { API.Store.set('boot', j.data); mulaiStaf(j.data); App.tawarkanPin(); }).catch(e => { if (e.code !== 'AUTH') loginStaf(e.message); });
       return;
     }
     if (location.hash === '#wali') Portal.login(); else loginStaf();

@@ -1,6 +1,6 @@
 /* sw.js — cache aset statis agar RTM terbuka instan & tetap tampil saat sinyal lemah.
  * Permintaan ke Google Apps Script TIDAK pernah di-cache di sini (data dikelola api.js). */
-const VERSI = 'rtm-v1.0.0';
+const VERSI = 'rtm-v1.0.2';
 const ASET = ['./', './index.html', './css/style.css', './js/config.js', './js/api.js', './js/ui.js', './js/app.js', './js/pages.js', './js/portal.js', './js/rdm.js', './js/admin.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 

@@ -66,7 +66,14 @@
     opts = opts || {};
     if (opts.tulis) {
       writeEpoch++;
-      try { return await kirim(action, data, opts); } catch (e) { tanganiAuth(e, action); throw e; }
+      const App = window.App;
+      // Kirim versi data induk: bila berubah, server membalas sekalian dengan bundel boot baru (tanpa panggilan 'boot' kedua)
+      if (App && App.d && App.d.ver && data && typeof data === 'object' && !Array.isArray(data)) data = Object.assign({}, data, { __ver: App.d.ver });
+      try {
+        const j = await kirim(action, data, opts);
+        if (j.boot && App && App.setBoot) { Store.set('boot', j.boot); App.setBoot(j.boot); API.bootBaru = Date.now(); delete j.boot; }
+        return j;
+      } catch (e) { tanganiAuth(e, action); throw e; }
     }
     const k = writeEpoch + '|' + action + '|' + JSON.stringify(data || {});
     if (inflight[k]) return inflight[k];

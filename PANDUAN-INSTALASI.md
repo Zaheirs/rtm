@@ -1,6 +1,6 @@
 # Panduan Instalasi RTM — Rapor Terpadu MIMU 10 Sebaya
 
-Versi 1.0.0 · MI Miftahul Ulum Ampel Semampir Surabaya
+Versi 1.0.2 · MI Miftahul Ulum Ampel Semampir Surabaya
 
 RTM terdiri dari dua bagian:
 
@@ -93,7 +93,7 @@ Update kode frontend berikutnya cukup: `git add .` → `git commit -m "update"` 
 
 1. Buka https://zaheirs.github.io/rtm/ → masuk dengan **darurat** + sandi dari A3.
 2. **Pengaturan → Identitas Madrasah**: logo, nama, alamat, NSM/NPSN, kepala madrasah, tahun ajaran, semester, **Alamat aplikasi** (`https://zaheirs.github.io/rtm/`) → Simpan.
-3. **Pengaturan → Pengguna**: tambahkan akun kepala madrasah (peran *Kepala Madrasah*), operator (*Admin*), dan semua guru (*Guru*). Sandi awal tampil sekali — bagikan ke masing-masing.
+3. **Pengaturan → Pengguna**: tambahkan akun kepala madrasah (peran *Kepala Madrasah*), operator (*Admin*), dan semua guru (*Guru*). Sandi awal tampil sekali — bagikan ke masing-masing. Saat masuk pertama kali dengan sandi bawaan, mereka langsung ditawari membuat **PIN 6 angka** pribadi (bisa juga lewat foto profil → *Ganti sandi / PIN*).
 4. **Pengaturan → Data Master → Kelas**: sesuaikan nama kelas, isi **Wali Kelas**, dan **Nama di RDM** (persis seperti di template RDM, mis. `VI.A`).
 5. **Data Master → Mapel**: periksa daftar mapel & **Nama di RDM** (persis seperti template, mis. ``Al Qur`an Hadis``).
 6. **Data Master → Penugasan Guru**: pilih guru pengampu tiap mapel per kelas.
@@ -136,6 +136,8 @@ RTM hanya mengisi kolom **Nilai**, **Materi**, **KKTP**, dan **Nama (SUM n)**. K
 | Data diubah langsung di spreadsheet | Jalankan `segarkanCache` di editor |
 | Ganti semester | Pengaturan → Identitas → semester/tahun ajaran (data lama tetap tersimpan) |
 | Upgrade versi | Tempel berkas baru → jalankan `pastikanSkema` (menambah kolom/sheet tanpa menghapus data) |
+| Upgrade 1.0.0 → 1.0.1 | Ganti isi `Config.gs`, `Db.gs`, `Auth.gs` → Deploy → Kelola deployment → Versi baru. Kolom `harusGanti` di sheet Pengguna ditambahkan otomatis |
+| Upgrade 1.0.1 → 1.0.2 | Ganti isi `Config.gs`, `Core.gs`, `Db.gs`, `Master.gs` → Deploy → Kelola deployment → Versi baru. Tidak ada kolom/sheet baru; data lama tidak disentuh. Ganti juga frontend (`js/api.js`, `js/app.js`, `js/admin.js`, `sw.js`) |
 | Pindah dari spreadsheet lama | Isi `ID_LAMA` di **Migrasi** → `pindaiMigrasi` (cek) → `jalankanMigrasi` |
 | Curiga kebocoran sesi | Jalankan `rotasiSecretSesi` (semua orang masuk ulang; buat token wali baru) |
 | Cadangan | Otomatis setiap Minggu 02.00 ke folder **📂 Cadangan** (8 terakhir disimpan) |

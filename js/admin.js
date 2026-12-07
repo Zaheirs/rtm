@@ -74,13 +74,19 @@
   }
 
   /* ================= IMPOR SISWA (Excel umum / template RDM) ================= */
+  /** Baris Excel dengan kolom persis seperti yang dibaca impor (urut kelas lalu nama). Semua teks agar angka 0 di depan tetap. */
+  App.siswaUntukTemplate = function () {
+    const kls = (s) => App.d.kelasById[s.kelasId] || {};
+    return App.d.siswa.slice().sort((a, b) => (+kls(a).urut || 99) - (+kls(b).urut || 99) || String(kls(a).nama || '').localeCompare(String(kls(b).nama || '')) || String(a.nama).localeCompare(String(b.nama)))
+      .map(s => ({ NIS: String(s.nis), NISN: String(s.nisn || ''), Nama: s.nama, Kelas: kls(s).nama || '', JK: s.jk || '', Jilid: s.jilid || '', 'Nama Wali': s.namaWali || '', 'HP Wali': String(s.hpWali || ''), 'Email Wali': s.emailWali || '' }));
+  };
   App.imporSiswa = function () {
     let rows = [];
     modal({
       judul: 'Impor Siswa', lebar: true,
       isi: '<div class="grid g2"><label class="drop" id="dx"><input type="file" accept=".xlsx,.xls,.csv" hidden id="fx">' + ic('upload') + '<b>Excel / CSV</b><span>Kolom: NIS, NISN, Nama, Kelas, JK, Jilid, Nama Wali, HP Wali, Email Wali</span></label>' +
         '<label class="drop" id="dr"><input type="file" accept=".xlsx" multiple hidden id="fr">' + ic('file') + '<b>Template RDM</b><span>Ambil NIS, NISN, Nama, dan kelas dari template nilai RDM</span></label></div>' +
-        '<a href="javascript:void 0" id="tpl" class="small">' + ic('download', 'sm') + ' Unduh contoh format Excel</a><div id="pv"></div>',
+        '<a href="javascript:void 0" id="tpl" class="small">' + ic('download', 'sm') + ' ' + (App.d.siswa.length ? 'Unduh format Excel berisi ' + App.d.siswa.length + ' siswa yang sudah ada (perbaiki lalu impor ulang)' : 'Unduh contoh format Excel') + '</a><div id="pv"></div>',
       tombol: [{ label: 'Batal', val: null }, { label: ic('upload', 'sm') + 'Impor', cls: 'gold', val: 1 }],
       sebelum: async () => {
         if (!rows.length) throw new Error('Pilih berkas dulu.');
@@ -115,8 +121,11 @@
         $('#tpl', ov).onclick = async () => {
           await UI.muatSkrip(XLSX_URL);
           const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ NIS: '211103', NISN: '0159043516', Nama: 'ACHMAD HARIS', Kelas: 'VI.A', JK: 'L', Jilid: '1-2', 'Nama Wali': 'Bpk. Haris', 'HP Wali': '081234567890', 'Email Wali': 'wali@contoh.com' }]), 'Siswa');
-          XLSX.writeFile(wb, 'Format_Impor_Siswa_RTM.xlsx');
+          const ada = App.siswaUntukTemplate();
+          const ws = XLSX.utils.json_to_sheet(ada.length ? ada : [{ NIS: '211103', NISN: '0159043516', Nama: 'ACHMAD HARIS', Kelas: 'VI.A', JK: 'L', Jilid: '1-2', 'Nama Wali': 'Bpk. Haris', 'HP Wali': '081234567890', 'Email Wali': 'wali@contoh.com' }]);
+          ws['!cols'] = [10, 13, 30, 8, 5, 6, 24, 15, 26].map(w => ({ wch: w }));
+          XLSX.utils.book_append_sheet(wb, ws, 'Siswa');
+          XLSX.writeFile(wb, ada.length ? 'Data_Siswa_RTM_' + UI.hariIni() + '.xlsx' : 'Format_Impor_Siswa_RTM.xlsx');
         };
       }
     });
@@ -163,24 +172,30 @@
       try { const j = await API.call('setting.save', { nilai }, { tulis: true }); toast(j.message); if (nilai.LOGO) API.Store.set('logo', nilai.LOGO); else API.Store.del('logo'); API.Store.bersihLama(); await App.segarkanBoot(true); } catch (err) { toast(err.message, 'error'); }
     });
   };
+  /** Perkecil logo dengan tetap menjaga transparansi (PNG/WebP, tidak pernah JPEG).
+   *  Latar putih polos yang menyambung ke tepi gambar dibuang otomatis; putih di dalam logo tetap. */
   function kecilkanGambar(file, maks) {
     return new Promise((ok, no) => {
       const img = new Image(), r = new FileReader();
       r.onload = () => { img.src = r.result; };
       img.onload = () => {
-        const k = Math.min(1, maks / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        let out = c.toDataURL('image/png');
-        if (out.length > 45000) out = c.toDataURL('image/jpeg', 0.85);
-        if (out.length > 47000) return no(new Error('Logo terlalu rumit. Gunakan gambar yang lebih sederhana.'));
-        ok(out);
+        for (const ukuran of [maks, 180, 150, 120]) {
+          const k = Math.min(1, ukuran / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0, c.width, c.height);
+          const d = g.getImageData(0, 0, c.width, c.height);
+          if (UI.hapusLatarPutih(d.data, c.width, c.height)) g.putImageData(d, 0, 0);
+          for (const out of [c.toDataURL('image/png'), c.toDataURL('image/webp', 0.92)]) {
+            if (out.indexOf('data:image/') === 0 && out.length <= 47000) return ok(out);
+          }
+        }
+        no(new Error('Logo terlalu rumit. Gunakan gambar yang lebih sederhana.'));
       };
       img.onerror = () => no(new Error('Berkas bukan gambar.'));
       r.readAsDataURL(file);
     });
   }
-
   /* --- Data master: kelas, mapel, penugasan, bobot --- */
   P.master = function (el, p) {
     const sub = p[0] || S.masterSub || 'kelas'; S.masterSub = sub;
@@ -243,14 +258,43 @@
     }
   };
 
+  /** Baris hasil tempel → butir, dengan ID lama dipertahankan agar progres/nilai siswa tidak hilang:
+   *  1) nama sama persis → ID butir itu; 2) sisanya → ID butir lama di posisi yang sama (dianggap perbaikan ketik). */
+  function cocokkanButir(lama, baris) {
+    const norm = (t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+    const pakai = {}, hasil = baris.map(n => ({ nama: n }));
+    hasil.forEach(b => { const x = lama.find(l => l.id && !pakai[l.id] && norm(l.nama) === norm(b.nama)); if (x) { b.id = x.id; pakai[x.id] = 1; } });
+    hasil.forEach((b, i) => { const x = lama[i]; if (!b.id && x && x.id && !pakai[x.id]) { b.id = x.id; pakai[x.id] = 1; } });
+    return hasil;
+  }
+  App._cocokkanButir = cocokkanButir;
+
   /* --- Materi hafalan --- */
   P.materi = function (el) {
     const f = S.materi = S.materi || { id: (App.d.materi[0] || {}).id || '' };
     let m = App.d.materiById[f.id] || null;
     let draf = m ? { id: m.id, nama: m.nama, jilid: m.jilid, kelas: String(m.kelas).split(',').map(x => x.trim()), urut: m.urut, butir: (App.d.butirByMateri[m.id] || []).map(b => ({ id: b.id, nama: b.nama })) } : { id: '', nama: '', jilid: '1', kelas: [], urut: '', butir: [] };
-    el.innerHTML = '<div class="pagehead"><div><h1>Pengaturan Materi Hafalan</h1><p>Kelola daftar materi, kategori jilid, target kelas, dan urutan butir penilaian.</p></div></div><div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr)"><div class="card" style="align-self:start"><button class="btn gold block" id="bBaru">' + ic('plus', 'sm') + 'Tambah Materi</button><p class="small muted" style="margin:14px 0 8px">Daftar materi (' + App.d.materi.length + ')</p><div class="side-list">' +
-      App.d.materi.map(x => '<a class="sel-card ' + (x.id === f.id ? 'on' : '') + '" data-id="' + esc(x.id) + '" href="javascript:void 0" style="color:inherit"><div class="row between"><b>' + esc(x.nama) + '</b><span class="pill ' + (x.jilid === '2' ? 'p-cream' : 'p-mint') + '">Jilid ' + esc(x.jilid) + '</span></div><span class="t2">' + (App.d.butirByMateri[x.id] || []).length + ' butir · Kelas ' + esc(x.kelas) + '</span></a>').join('') + '</div></div><div class="card" id="ed"></div></div>';
+    el.innerHTML = '<div class="pagehead"><div><h1>Pengaturan Materi Hafalan</h1><p>Kelola daftar materi, kategori jilid, target kelas, dan urutan butir penilaian.</p></div></div><div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr)"><div class="card" style="align-self:start"><button class="btn gold block" id="bBaru">' + ic('plus', 'sm') + 'Tambah Materi</button><p class="small muted" style="margin:14px 0 8px">Daftar materi (' + App.d.materi.length + ')<span class="hide-m"> · seret untuk mengubah urutan</span></p><div class="side-list" id="ml">' +
+      App.d.materi.map((x, i) => '<a class="sel-card ' + (x.id === f.id ? 'on' : '') + '" data-id="' + esc(x.id) + '" data-mi="' + i + '" draggable="true" href="javascript:void 0" style="color:inherit"><div class="row between"><span class="row" style="gap:6px;flex-wrap:nowrap;min-width:0"><span style="cursor:grab;color:#9AA3A8;display:inline-flex">' + ic('grip', 'sm') + '</span><b>' + esc(x.nama) + '</b></span><span class="pill ' + (x.jilid === '2' ? 'p-cream' : 'p-mint') + '">Jilid ' + esc(x.jilid) + '</span></div><span class="t2">' + (App.d.butirByMateri[x.id] || []).length + ' butir · Kelas ' + esc(x.kelas) + '</span></a>').join('') + '</div></div><div class="card" id="ed"></div></div>';
     $$('[data-id]', el).forEach(a => a.onclick = () => { f.id = a.dataset.id; P.materi(el); });
+    // Seret materi → urutan baru tampil seketika, disimpan di latar (hanya kolom urut yang diubah)
+    let dariM = null;
+    $$('#ml [data-mi]', el).forEach(a => {
+      a.ondragstart = (e) => { dariM = +a.dataset.mi; a.style.opacity = .4; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', a.dataset.id); } catch (x) { } };
+      a.ondragover = (e) => e.preventDefault();
+      a.ondragend = () => { a.style.opacity = 1; };
+      a.ondrop = async (e) => {
+        e.preventDefault(); const ke = +a.dataset.mi;
+        if (dariM === null || dariM === ke) return;
+        const lama = App.d.materi.slice(), urutLama = lama.map(x => x.urut);
+        const [x] = App.d.materi.splice(dariM, 1); App.d.materi.splice(ke, 0, x);
+        const rows = App.d.materi.map((mm, i) => ({ id: mm.id, urut: i + 1 }));
+        App.d.materi.forEach((mm, i) => { mm.urut = String(i + 1); });
+        P.materi(el);
+        try { await API.call('master.save', { entitas: 'urutMateri', rows }, { tulis: true }); toast('Urutan materi tersimpan.'); await segar(); }
+        catch (err) { lama.forEach((mm, i) => { mm.urut = urutLama[i]; }); App.d.materi = lama; App.setBoot(App.d); P.materi(el); toast(err.message, 'error'); }
+      };
+    });
     $('#bBaru').onclick = () => { f.id = ''; draf = { id: '', nama: '', jilid: '1', kelas: [], urut: String(App.d.materi.length + 1), butir: [{ nama: '' }] }; editor(); };
     function editor() {
       const ed = $('#ed');
@@ -273,9 +317,11 @@
       });
       $('#bMassal').onclick = async () => {
         let teks = '';
-        const ok = await modal({ judul: 'Tempel daftar butir', isi: '<p class="small muted" style="margin:0">Satu butir per baris (bisa disalin dari Word/Excel). Daftar lama akan diganti.</p><textarea class="inp" id="tx" style="min-height:240px"></textarea>', tombol: [{ label: 'Batal', val: null }, { label: 'Pakai daftar ini', cls: 'pri', val: 1 }], sebelum: (v, ov) => { teks = $('#tx', ov).value; } });
+        baca();
+        const ada = draf.butir.filter(b => b.nama.trim());
+        const ok = await modal({ judul: 'Tempel daftar butir', isi: '<p class="small muted" style="margin:0">Satu butir per baris (bisa disalin dari Word/Excel). ' + (ada.length ? 'Kolom sudah berisi <b>' + ada.length + ' butir yang ada</b> — perbaiki, tambah, atau hapus barisnya lalu klik Pakai.' : 'Tempel daftar butir di bawah.') + '</p><textarea class="inp" id="tx" style="min-height:280px">' + esc(ada.map(b => b.nama).join('\n')) + '</textarea>', tombol: [{ label: 'Batal', val: null }, { label: 'Pakai daftar ini', cls: 'pri', val: 1 }], sebelum: (v, ov) => { teks = $('#tx', ov).value; } });
         if (!ok) return;
-        baca(); draf.butir = teks.split(/\r?\n/).map(s => s.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).map(n => ({ nama: n })); editor();
+        draf.butir = cocokkanButir(ada, teks.split(/\r?\n/).map(s => s.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean)); editor();
       };
       if ($('#bHapus')) $('#bHapus').onclick = async () => {
         if (!(await UI.konfirmasi('Hapus materi ' + esc(draf.nama) + '?', 'Semua butir materi ini ikut terhapus. Nilai yang sudah tersimpan tidak akan tampil lagi.', 'Hapus', 'danger'))) return;

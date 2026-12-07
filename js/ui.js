@@ -154,5 +154,28 @@
   const opsi = (arr, val, kosongLbl) => (kosongLbl !== undefined ? '<option value="">' + esc(kosongLbl) + '</option>' : '') + arr.map(o => '<option value="' + esc(o.v) + '"' + (String(o.v) === String(val) ? ' selected' : '') + '>' + esc(o.l) + '</option>').join('');
   async function busy(btn, fn) { if (btn) { btn.classList.add('busy'); btn.disabled = true; } try { return await fn(); } finally { if (btn) { btn.classList.remove('busy'); btn.disabled = false; } } }
 
-  window.UI = { ic, esc, $, $$, inisial, tglPanjang, tglPendek, hariIni, pillStatus, toast, modal, konfirmasi, drawer, tutupDrawer, Tabel, debounce, skel, kosong, muatSkrip, salin, waLink, unduh, opsi, busy, BULAN };
+  /** Jadikan transparan piksel hampir-putih yang menyambung ke tepi gambar (latar logo hasil scan/JPG).
+   *  Hanya berjalan bila keempat sudut putih & buram; mengembalikan true bila ada yang diubah. */
+  function hapusLatarPutih(px, w, h) {
+    const putih = (i) => px[i + 3] > 200 && px[i] > 235 && px[i + 1] > 235 && px[i + 2] > 235;
+    const sudut = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + w - 1) * 4];
+    if (!sudut.every(putih)) return false;
+    const lihat = new Uint8Array(w * h), antre = [];
+    for (let x = 0; x < w; x++) antre.push(x, (h - 1) * w + x);
+    for (let y = 0; y < h; y++) antre.push(y * w, y * w + w - 1);
+    let n = 0;
+    while (antre.length) {
+      const p = antre.pop();
+      if (lihat[p]) continue;
+      lihat[p] = 1;
+      if (!putih(p * 4)) continue;
+      px[p * 4 + 3] = 0; n++;
+      const x = p % w, y = (p - x) / w;
+      if (x > 0) antre.push(p - 1); if (x < w - 1) antre.push(p + 1);
+      if (y > 0) antre.push(p - w); if (y < h - 1) antre.push(p + w);
+    }
+    return n > 0;
+  }
+
+  window.UI = { hapusLatarPutih, ic, esc, $, $$, inisial, tglPanjang, tglPendek, hariIni, pillStatus, toast, modal, konfirmasi, drawer, tutupDrawer, Tabel, debounce, skel, kosong, muatSkrip, salin, waLink, unduh, opsi, busy, BULAN };
 })();
