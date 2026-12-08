@@ -21,12 +21,23 @@
   App.namaUser = (id) => ((App.d.penggunaById[id] || {}).nama) || '-';
   App.kelasOpsi = (filter) => App.d.kelas.filter(filter || (() => true)).map(k => ({ v: k.id, l: k.nama }));
   App.siswaKelas = (kid) => App.d.siswa.filter(s => s.kelasId === kid && s.status !== 'nonaktif');
+  const pisah = (x) => String(x || '').split(',').map(t => t.trim()).filter(String);
+  /** Anggota kelompok tes (sama dengan siswaKelompok_ di server): siswa aktif kelas terpilih − dikeluarkan + tambahan. */
+  App.anggotaKelompok = function (g) {
+    const kls = pisah(g.kelas), kec = {}, ada = {}, out = [];
+    pisah(g.kecuali).forEach(n => kec[n] = 1);
+    const tambah = (n) => { if (!ada[n]) { ada[n] = 1; out.push(n); } };
+    if (kls.length) App.d.siswa.forEach(s => { if (kls.indexOf(s.kelasId) > -1 && s.status !== 'nonaktif' && !kec[s.nis]) tambah(s.nis); });
+    pisah(g.siswa).forEach(tambah);
+    return out;
+  };
+  App.labelMateriKelompok = (g) => g.materiId ? ((App.d.materiById[g.materiId] || {}).nama || '?') : 'Semua hafalan';
   /** Kelas yang relevan untuk pengguna (admin/kepala: semua). */
   App.kelasSaya = function () {
     const u = App.d.user;
     if (App.admin() || App.kepala()) return App.d.kelas;
     const ids = {}; u.waliKelas.forEach(i => ids[i] = 1); u.mengajar.forEach(x => ids[x.kelasId] = 1);
-    App.d.kelompok.filter(g => g.pengujiId === u.id).forEach(g => String(g.siswa).split(',').forEach(n => { const s = App.d.siswaByNis[n]; if (s) ids[s.kelasId] = 1; }));
+    App.d.kelompok.filter(g => g.pengujiId === u.id).forEach(g => App.anggotaKelompok(g).forEach(n => { const s = App.d.siswaByNis[n]; if (s) ids[s.kelasId] = 1; }));
     if (App.peran('guru') && !Object.keys(ids).length) return App.d.kelas;
     return App.d.kelas.filter(k => ids[k.id]);
   };
@@ -73,12 +84,14 @@
       '<div class="foot"><a data-act="keluar">' + ic('logout') + '<span>Keluar</span></a></div>';
     $('#top').innerHTML = '<button class="btn ghost ic hamb" data-act="menu" aria-label="Buka menu">' + ic('menu') + '</button><div class="ttl" id="ttl"></div>' +
       '<span class="semchip" title="Semester aktif">' + ic('cal', 'sm') + '<span class="txt">Semester ' + esc(d.pengaturan.SEMESTER) + ' ' + esc(d.pengaturan.TAHUN_AJARAN) + '</span></span>' +
-      '<span class="netdot ' + (navigator.onLine ? '' : 'off') + '" id="net" title="Status koneksi"></span>' +
+      '<button class="btn sm out pasang" id="bPasang" data-act="pasang"' + (App.installEvt ? '' : ' hidden') + '>' + ic('download', 'sm') + '<span class="hide-m">Pasang</span></button>' +
+      '<span class="netdot ' + (navigator.onLine ? '' : 'off') + '" id="net" title="Status koneksi"><b id="antre" hidden></b></span>' +
       '<div class="me" data-act="me" role="button" tabindex="0"><div class="av">' + esc(inisial(u.nama)) + '</div><div><b>' + esc(u.nama) + '</b><small>' + esc(labelPeran()) + '</small></div></div>';
     const tabs = TAB_HP.filter(id => menu.some(m => m.id === id)).slice(0, 4);
     $('#tabbar').innerHTML = tabs.map(id => { const m = MENU.find(x => x.id === id); return '<a href="#/' + id + '" data-m="' + id + '">' + ic(m.ic) + '<span>' + m.label.split(' ')[0] + '</span></a>'; }).join('') + '<a data-act="lainnya" href="javascript:void 0">' + ic('more') + '<span>Lainnya</span></a>';
     $('#tabbar').style.gridTemplateColumns = 'repeat(' + (tabs.length + 1) + ',1fr)';
     tandaiMenu();
+    API.Antre.lencana();
     if (diam && App.rute) App.ulangRender();
   };
   function labelPeran() {
@@ -121,6 +134,7 @@
     else if (act === 'keluar') keluar();
     else if (act === 'me') menuSaya();
     else if (act === 'lainnya') menuLainnya();
+    else if (act === 'pasang') App.pasangAplikasi();
   });
   document.addEventListener('mousedown', (e) => { const s = $('#side'); if (s && s.classList.contains('open') && !e.target.closest('#side') && !e.target.closest('[data-act=menu]')) s.classList.remove('open'); });
   window.addEventListener('online', () => { const n = $('#net'); if (n) n.classList.remove('off'); toast('Kembali online', 'info'); });
@@ -141,11 +155,11 @@
     const v = await modal({
       judul: 'Akun saya',
       isi: '<div class="row"><div class="av lg">' + esc(inisial(u.nama)) + '</div><div><h3>' + esc(u.nama) + '</h3><div class="muted">' + esc(u.email) + '</div><div class="small muted">' + esc(labelPeran()) + '</div></div></div>' +
-        '<div class="kv small"><dt>Versi aplikasi</dt><dd>1.0.2</dd><dt>Semester aktif</dt><dd>' + esc(App.d.sem) + '</dd></div>',
-      tombol: [{ label: ic('refresh', 'sm') + 'Muat ulang data', val: 'muat' }].concat(App.installEvt ? [{ label: ic('download', 'sm') + 'Pasang aplikasi', val: 'pasang' }] : []).concat(u.darurat ? [] : [{ label: ic('key', 'sm') + 'Ganti sandi / PIN', val: 'sandi' }]).concat([{ label: ic('logout', 'sm') + 'Keluar', cls: 'danger-out', val: 'keluar' }])
+        '<div class="kv small"><dt>Versi aplikasi</dt><dd>1.0.4</dd><dt>Semester aktif</dt><dd>' + esc(App.d.sem) + '</dd></div>',
+      tombol: [{ label: ic('refresh', 'sm') + 'Muat ulang data', val: 'muat' }].concat(App.mandiri() ? [] : [{ label: ic('download', 'sm') + 'Pasang aplikasi', val: 'pasang' }]).concat(u.darurat ? [] : [{ label: ic('key', 'sm') + 'Ganti sandi / PIN', val: 'sandi' }]).concat([{ label: ic('logout', 'sm') + 'Keluar', cls: 'danger-out', val: 'keluar' }])
     });
     if (v === 'muat') { API.Store.bersihLama(); await App.segarkanBoot(true); toast('Data dimuat ulang'); }
-    if (v === 'pasang' && App.installEvt) { App.installEvt.prompt(); App.installEvt = null; }
+    if (v === 'pasang') App.pasangAplikasi();
     if (v === 'sandi') gantiSandi({});
     if (v === 'keluar') keluar();
   }
@@ -190,7 +204,9 @@
     setTimeout(() => gantiSandi({ awal: true, lama }), 300);
   };
   async function keluar() {
-    if (!(await UI.konfirmasi('Keluar dari RTM?', 'Data yang tersimpan di perangkat ini akan dihapus.', 'Keluar', 'danger'))) return;
+    await API.Antre.kirim();
+    const n = API.Antre.daftar().length;
+    if (!(await UI.konfirmasi('Keluar dari RTM?', n ? '<b>Masih ada ' + n + ' simpanan nilai yang belum terkirim</b> karena sinyal putus. Bila keluar sekarang, simpanan itu <b>hilang</b>. Sebaiknya sambungkan internet dulu.' : 'Data yang tersimpan di perangkat ini akan dihapus.', 'Keluar', 'danger'))) return;
     API.Sesi.hapus(); API.Store.hapusSemua(); location.hash = ''; location.reload();
   }
   App.sesiHabis = function (msg) {
@@ -244,12 +260,43 @@
     App.renderShell();
     if (!location.hash || location.hash === '#wali' || location.hash === '#') location.hash = '#/beranda';
     App.ulangRender();
+    setTimeout(API.Antre.kirim, 2000);
   }
+
+  /* ---------- PWA: service worker, pembaruan versi, tombol pasang ---------- */
+  function pitaPwa(html, aksi) {
+    const bar = $('#pwa-bar'); if (!bar) return;
+    bar.innerHTML = html; bar.hidden = false;
+    $$('[data-pwa]', bar).forEach(b => b.onclick = () => { if (b.dataset.pwa === 'tutup') bar.hidden = true; else aksi && aksi(b.dataset.pwa); });
+  }
+  function pasangPwa() {
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      const adaSebelumnya = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+        // cek versi baru setiap kali aplikasi dibuka lagi dari latar (PWA jarang dimuat ulang penuh)
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
+      }).catch(() => { });
+      let muatUlang = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!adaSebelumnya || muatUlang) return;
+        muatUlang = true;
+        pitaPwa(ic('refresh', 'sm') + '<span>Versi baru RTM siap.</span><button class="btn sm pri" data-pwa="muat">Muat ulang</button><button class="btn sm ghost" data-pwa="tutup" aria-label="Nanti">' + ic('x', 'sm') + '</button>', () => location.reload());
+      });
+    }
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); App.installEvt = e; tombolPasang(); });
+    window.addEventListener('appinstalled', () => { App.installEvt = null; tombolPasang(); toast('RTM terpasang di perangkat ini.'); });
+  }
+  function tombolPasang() { const b = $('#bPasang'); if (b) b.hidden = !App.installEvt; }
+  App.pasangAplikasi = async function () {
+    if (App.installEvt) { const e = App.installEvt; App.installEvt = null; tombolPasang(); e.prompt(); try { await e.userChoice; } catch (x) { } return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    modal({ judul: 'Pasang RTM di HP', isi: ios ? '<p style="margin:0">Buka RTM di <b>Safari</b> → ketuk tombol <b>Bagikan</b> → <b>Tambahkan ke Layar Utama</b> → <b>Tambah</b>.</p>' : '<p style="margin:0">Di Chrome: ketuk menu <b>⋮</b> → <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</p>', tombol: [{ label: 'Mengerti', cls: 'pri', val: 1 }] });
+  };
+  App.mandiri = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   /* ---------- Mulai ---------- */
   App.mulai = function () {
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => { });
-    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); App.installEvt = e; });
+    pasangPwa();
     const s = API.Sesi.get();
     if (s && s.peran === 'wali') return Portal.mulai();
     if (s && s.peran === 'staf') {

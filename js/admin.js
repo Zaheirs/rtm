@@ -150,7 +150,7 @@
       F('NAMA_YAYASAN', 'Nama yayasan / baris atas kop') + F('SINGKATAN', 'Nama singkat aplikasi') + '<div style="grid-column:1/-1">' + F('NAMA_MADRASAH', 'Nama madrasah') + '</div><div style="grid-column:1/-1">' + F('ALAMAT', 'Alamat lengkap') + '</div>' +
       F('NSM', 'NSM', 'inputmode="numeric"') + F('NPSN', 'NPSN', 'inputmode="numeric"') + F('KEPALA', 'Nama kepala madrasah') + F('NIP_KEPALA', 'NIP kepala (opsional)') + F('TEMPAT_TTD', 'Tempat penandatanganan') + F('TANGGAL_RAPOR', 'Tanggal rapor', 'type="date"') +
       '<div class="field"><label>Tahun ajaran</label><input class="inp" data-k="TAHUN_AJARAN" value="' + esc(s.TAHUN_AJARAN) + '" placeholder="2025/2026"></div><div class="field"><label>Semester aktif</label><select class="inp" data-k="SEMESTER">' + opsi([{ v: 'Ganjil', l: 'Ganjil' }, { v: 'Genap', l: 'Genap' }], s.SEMESTER) + '</select></div>' +
-      '<div style="grid-column:1/-1">' + F('APP_URL', 'Alamat aplikasi (untuk tautan di email/WA)', 'placeholder="https://zaheirs.github.io/rtm/"') + '</div>' +
+      '<div style="grid-column:1/-1">' + F('APP_URL', 'Alamat aplikasi (untuk tautan di email/WA)', 'placeholder="https://rtm.domain-anda.sch.id/"') + '</div>' +
       '<div class="field" style="grid-column:1/-1"><label>Template pesan rapor (email & WhatsApp)</label><textarea class="inp" data-k="PESAN_RAPOR">' + esc(s.PESAN_RAPOR || '') + '</textarea><span class="hint">Penanda: {wali} {nama} {kelas} {nis} {jenis} {sem} {link} {madrasah}</span></div>' +
       '<div class="field"><label>Email otomatis ke wali murid</label><select class="inp" data-k="NOTIF_EMAIL_AKTIF">' + opsi([{ v: 'ya', l: 'Aktif' }, { v: 'tidak', l: 'Nonaktif' }], s.NOTIF_EMAIL_AKTIF) + '</select></div></div>' +
       '<div class="banner warn" style="margin-top:14px">' + ic('warn') + '<div>Mengganti <b>tahun ajaran / semester</b> memulai lembar nilai baru. Data semester lama tetap tersimpan.</div></div></div>' +
@@ -274,7 +274,7 @@
     const f = S.materi = S.materi || { id: (App.d.materi[0] || {}).id || '' };
     let m = App.d.materiById[f.id] || null;
     let draf = m ? { id: m.id, nama: m.nama, jilid: m.jilid, kelas: String(m.kelas).split(',').map(x => x.trim()), urut: m.urut, butir: (App.d.butirByMateri[m.id] || []).map(b => ({ id: b.id, nama: b.nama })) } : { id: '', nama: '', jilid: '1', kelas: [], urut: '', butir: [] };
-    el.innerHTML = '<div class="pagehead"><div><h1>Pengaturan Materi Hafalan</h1><p>Kelola daftar materi, kategori jilid, target kelas, dan urutan butir penilaian.</p></div></div><div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr)"><div class="card" style="align-self:start"><button class="btn gold block" id="bBaru">' + ic('plus', 'sm') + 'Tambah Materi</button><p class="small muted" style="margin:14px 0 8px">Daftar materi (' + App.d.materi.length + ')<span class="hide-m"> · seret untuk mengubah urutan</span></p><div class="side-list" id="ml">' +
+    el.innerHTML = '<div class="pagehead"><div><h1>Pengaturan Materi Hafalan</h1><p>Kelola daftar materi, kategori jilid, target kelas, dan urutan butir penilaian.</p></div></div><div class="grid g-side"><div class="card" style="align-self:start"><button class="btn gold block" id="bBaru">' + ic('plus', 'sm') + 'Tambah Materi</button><p class="small muted" style="margin:14px 0 8px">Daftar materi (' + App.d.materi.length + ')<span class="hide-m"> · seret untuk mengubah urutan</span></p><div class="side-list" id="ml">' +
       App.d.materi.map((x, i) => '<a class="sel-card ' + (x.id === f.id ? 'on' : '') + '" data-id="' + esc(x.id) + '" data-mi="' + i + '" draggable="true" href="javascript:void 0" style="color:inherit"><div class="row between"><span class="row" style="gap:6px;flex-wrap:nowrap;min-width:0"><span style="cursor:grab;color:#9AA3A8;display:inline-flex">' + ic('grip', 'sm') + '</span><b>' + esc(x.nama) + '</b></span><span class="pill ' + (x.jilid === '2' ? 'p-cream' : 'p-mint') + '">Jilid ' + esc(x.jilid) + '</span></div><span class="t2">' + (App.d.butirByMateri[x.id] || []).length + ' butir · Kelas ' + esc(x.kelas) + '</span></a>').join('') + '</div></div><div class="card" id="ed"></div></div>';
     $$('[data-id]', el).forEach(a => a.onclick = () => { f.id = a.dataset.id; P.materi(el); });
     // Seret materi → urutan baru tampil seketika, disimpan di latar (hanya kolom urut yang diubah)
@@ -343,38 +343,55 @@
   /* --- Kelompok tes --- */
   P.kelompok = function (el) {
     const guru = App.d.pengguna.filter(u => String(u.aktif) !== 'tidak');
-    el.innerHTML = '<div class="pagehead"><div><h1>Kelompok Tes</h1><p>Tunjuk guru penguji per materi atau per kelompok siswa (' + esc(App.d.sem) + ').</p></div><button class="btn gold" id="bAdd">' + ic('plus', 'sm') + 'Buat Kelompok</button></div>' +
-      (App.d.kelompok.length ? '<div class="grid g3">' + App.d.kelompok.map(g => { const m = App.d.materiById[g.materiId] || {}; return '<div class="card"><div class="row between"><h3>' + esc(g.nama) + '</h3><button class="btn ghost ic sm" data-e="' + esc(g.id) + '">' + ic('edit', 'sm') + '</button></div><div class="chips" style="margin:8px 0"><span class="pill p-mint">' + esc(m.nama || '?') + '</span><span class="pill p-draf">' + String(g.siswa).split(',').filter(String).length + ' siswa</span></div><div class="row small"><span class="avs">' + esc(inisial(App.namaUser(g.pengujiId))) + '</span>' + esc(App.namaUser(g.pengujiId)) + '</div>' + (g.tanggal ? '<div class="t2" style="margin-top:6px">' + ic('cal', 'sm') + ' ' + esc(UI.tglPanjang(g.tanggal)) + '</div>' : '') + '</div>'; }).join('') + '</div>'
-        : '<div class="card">' + UI.kosong('Belum ada kelompok tes', 'Contoh: "Tes Bacaan Sholat Kelas 4" dengan penguji Ustadz Ahmad.', '', 'badge') + '</div>');
+    el.innerHTML = '<div class="pagehead"><div><h1>Kelompok Tes</h1><p>Tunjuk guru penguji per kelas atau kelompok siswa — untuk semua hafalan atau satu materi (' + esc(App.d.sem) + ').</p></div><button class="btn gold" id="bAdd">' + ic('plus', 'sm') + 'Buat Kelompok</button></div>' +
+      (App.d.kelompok.length ? '<div class="grid g3">' + App.d.kelompok.map(g => { const kls = String(g.kelas || '').split(',').filter(String).map(k => (App.d.kelasById[k] || {}).nama).filter(Boolean); return '<div class="card"><div class="row between"><h3>' + esc(g.nama) + '</h3><button class="btn ghost ic sm" data-e="' + esc(g.id) + '" aria-label="Ubah kelompok">' + ic('edit', 'sm') + '</button></div><div class="chips" style="margin:8px 0"><span class="pill ' + (g.materiId ? 'p-mint' : 'p-gold') + '">' + esc(App.labelMateriKelompok(g)) + '</span>' + (kls.length ? '<span class="pill p-lock">Kelas ' + esc(kls.join(', ')) + '</span>' : '') + '<span class="pill p-draf">' + App.anggotaKelompok(g).length + ' siswa</span></div><div class="row small"><span class="avs">' + esc(inisial(App.namaUser(g.pengujiId))) + '</span>' + esc(App.namaUser(g.pengujiId)) + '</div>' + (g.tanggal ? '<div class="t2" style="margin-top:6px">' + ic('cal', 'sm') + ' ' + esc(UI.tglPanjang(g.tanggal)) + '</div>' : '') + '</div>'; }).join('') + '</div>'
+        : '<div class="card">' + UI.kosong('Belum ada kelompok tes', 'Contoh: "Ujian Hafalan Kelas 4A" — semua hafalan siswa kelas 4A, penguji Ustadz Ahmad.', '', 'badge') + '</div>');
     $('#bAdd').onclick = () => form(null);
     $$('[data-e]', el).forEach(b => b.onclick = () => form(App.d.kelompokById[b.dataset.e]));
     function form(g) {
-      const pilih = {}; if (g) String(g.siswa).split(',').filter(String).forEach(n => pilih[n] = 1);
+      const pisah = (x) => String(x || '').split(',').filter(String);
+      const kelas = {}, kec = {}, extra = {};
+      if (g) { pisah(g.kelas).forEach(k => kelas[k] = 1); pisah(g.kecuali).forEach(n => kec[n] = 1); pisah(g.siswa).forEach(n => extra[n] = 1); }
+      const masuk = (s) => kelas[s.kelasId] ? !kec[s.nis] : !!extra[s.nis];
       let fk = '';
       modal({
         judul: g ? 'Ubah Kelompok Tes' : 'Buat Kelompok Tes', lebar: true,
-        isi: '<div class="grid g2"><div class="field"><label>Nama kelompok</label><input class="inp" id="gn" value="' + esc(g ? g.nama : '') + '" placeholder="Tes Juz \'Amma Kelas 4 – Kelompok A"></div><div class="field"><label>Tanggal tes</label><input class="inp" type="date" id="gt" value="' + esc(g ? g.tanggal : '') + '"></div>' +
-          '<div class="field"><label>Materi</label><select class="inp" id="gm">' + opsi(App.d.materi.map(m => ({ v: m.id, l: m.nama + ' (Jilid ' + m.jilid + ', kls ' + m.kelas + ')' })), g ? g.materiId : '') + '</select></div><div class="field"><label>Guru penguji</label><select class="inp" id="gp">' + opsi(guru.map(u => ({ v: u.id, l: u.nama })), g ? g.pengujiId : '', '— pilih —') + '</select></div></div>' +
-          '<div class="row between"><span class="lbl-f">Siswa <span class="pill p-mint" id="gc">0 dipilih</span></span><div class="row"><select class="inp" id="gk" style="width:auto;height:34px">' + opsi(App.d.kelas.map(k => ({ v: k.id, l: 'Kelas ' + k.nama })), '', 'Semua kelas') + '</select><input class="inp" id="gq" placeholder="Cari…" style="width:160px;height:34px"><button class="btn sm out" id="gAll">Pilih semua</button></div></div><div id="gs" style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px"></div>',
+        isi: '<div class="grid g2"><div class="field"><label for="gn">Nama kelompok</label><input class="inp" id="gn" value="' + esc(g ? g.nama : '') + '" placeholder="Ujian Hafalan Kelas 4A"></div><div class="field"><label for="gt">Tanggal tes</label><input class="inp" type="date" id="gt" value="' + esc(g ? g.tanggal : '') + '"></div>' +
+          '<div class="field"><label for="gm">Materi yang diuji</label><select class="inp" id="gm"><option value="">Semua hafalan siswa (disarankan)</option>' + App.d.materi.map(m => '<option value="' + esc(m.id) + '"' + (g && g.materiId === m.id ? ' selected' : '') + '>Hanya: ' + esc(m.nama) + ' (Jilid ' + esc(m.jilid) + ', kls ' + esc(m.kelas) + ')</option>').join('') + '</select><small class="muted">Semua hafalan = setiap siswa diuji seluruh materi sesuai kelas & jilidnya.</small></div>' +
+          '<div class="field"><label for="gp">Guru penguji</label><select class="inp" id="gp">' + opsi(guru.map(u => ({ v: u.id, l: u.nama })), g ? g.pengujiId : '', '— pilih —') + '</select><small class="muted">Satu guru boleh menguji beberapa kelompok/kelas.</small></div></div>' +
+          '<span class="lbl-f">Kelas <span class="small muted">— seluruh siswanya otomatis masuk, termasuk siswa baru</span></span><div class="chips" id="gkls" style="margin:6px 0 12px">' + App.d.kelas.map(k => '<label class="chk pill-chk"><input type="checkbox" data-k="' + esc(k.id) + '"' + (kelas[k.id] ? ' checked' : '') + '> ' + esc(k.nama) + '</label>').join('') + '</div>' +
+          '<div class="row between" style="flex-wrap:wrap;gap:8px"><span class="lbl-f">Anggota <span class="pill p-mint" id="gc">0 siswa</span></span><div class="row" style="flex-wrap:wrap;gap:6px"><select class="inp" id="gk" style="width:auto;height:36px">' + opsi(App.d.kelas.map(k => ({ v: k.id, l: 'Kelas ' + k.nama })), '', 'Semua kelas') + '</select><input class="inp" id="gq" placeholder="Cari siswa…" style="width:150px;height:36px"></div></div>' +
+          '<p class="small muted" style="margin:4px 0 6px">Hilangkan centang untuk mengeluarkan siswa; centang siswa kelas lain untuk menambahkannya.</p><div id="gs" style="flex:none;min-height:160px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px"></div>',
         tombol: (g ? [{ label: ic('trash', 'sm') + 'Hapus', cls: 'danger-out', val: 'del' }] : []).concat([{ label: 'Batal', val: null }, { label: 'Simpan', cls: 'gold', val: 1 }]),
         sebelum: async (v, ov) => {
           if (v === 'del') { if (!(await UI.konfirmasi('Hapus kelompok?', 'Nilai ujian yang sudah tersimpan tetap ada.', 'Hapus', 'danger'))) return false; await API.call('master.delete', { entitas: 'kelompok', ids: [g.id] }, { tulis: true }); }
-          else await API.call('master.save', { entitas: 'kelompok', row: { id: g ? g.id : '', nama: $('#gn', ov).value, tanggal: $('#gt', ov).value, materiId: $('#gm', ov).value, pengujiId: $('#gp', ov).value, siswa: Object.keys(pilih) } }, { tulis: true });
+          else {
+            if (!$('#gp', ov).value) { toast('Pilih guru penguji.', 'error'); return false; }
+            const row = { id: g ? g.id : '', nama: $('#gn', ov).value, tanggal: $('#gt', ov).value, materiId: $('#gm', ov).value, pengujiId: $('#gp', ov).value, kelas: Object.keys(kelas), kecuali: Object.keys(kec).filter(n => kelas[(App.d.siswaByNis[n] || {}).kelasId]), siswa: Object.keys(extra).filter(n => App.d.siswaByNis[n] && !kelas[App.d.siswaByNis[n].kelasId]) };
+            await API.call('master.save', { entitas: 'kelompok', row }, { tulis: true });
+          }
           toast('Tersimpan.'); await segar(); P.kelompok(el);
         },
         siap: (ov) => {
+          const hitung = () => { $('#gc', ov).textContent = App.d.siswa.filter(s => s.status !== 'nonaktif' && masuk(s)).length + ' siswa'; };
           const daftar = () => {
-            const mt = App.d.materiById[$('#gm', ov).value] || {};
-            const tk = String(mt.kelas || '').split(',');
             const q = $('#gq', ov).value.toLowerCase();
-            const list = App.d.siswa.filter(s => s.status !== 'nonaktif' && (!fk || s.kelasId === fk) && tk.indexOf(String((App.d.kelasById[s.kelasId] || {}).tingkat)) > -1 && App.jilidSet(s.jilid).indexOf(String(mt.jilid || '1')) > -1 && (!q || s.nama.toLowerCase().indexOf(q) > -1));
-            $('#gs', ov).innerHTML = list.length ? list.map(s => '<label class="chk" style="display:flex;padding:6px 0;border-bottom:1px solid #EEF1F4"><input type="checkbox" data-n="' + esc(s.nis) + '" ' + (pilih[s.nis] ? 'checked' : '') + '> ' + esc(s.nama) + ' <span class="t2">· ' + esc((App.d.kelasById[s.kelasId] || {}).nama || '') + '</span></label>').join('') : '<div class="empty small">Tidak ada siswa yang sesuai materi (kelas & jilid).</div>';
-            $$('[data-n]', ov).forEach(c => c.onchange = () => { if (c.checked) pilih[c.dataset.n] = 1; else delete pilih[c.dataset.n]; hitung(); });
-            $('#gAll', ov).onclick = () => { list.forEach(s => pilih[s.nis] = 1); daftar(); };
+            const list = App.d.siswa.filter(s => s.status !== 'nonaktif' && (fk ? s.kelasId === fk : (kelas[s.kelasId] || extra[s.nis])) && (!q || s.nama.toLowerCase().indexOf(q) > -1));
+            $('#gs', ov).innerHTML = list.length ? list.map(s => '<label class="chk" style="display:flex;padding:8px 0;border-bottom:1px solid #EEF1F4"><input type="checkbox" data-n="' + esc(s.nis) + '" ' + (masuk(s) ? 'checked' : '') + '> ' + esc(s.nama) + ' <span class="t2">· ' + esc((App.d.kelasById[s.kelasId] || {}).nama || '') + '</span></label>').join('') : '<div class="empty small">' + (fk || q ? 'Tidak ada siswa yang cocok.' : 'Centang kelas di atas, atau pilih kelas di kotak "Semua kelas" untuk menambah siswa satu per satu.') + '</div>';
+            $$('[data-n]', ov).forEach(c => c.onchange = () => {
+              const s = App.d.siswaByNis[c.dataset.n];
+              if (kelas[s.kelasId]) { if (c.checked) delete kec[s.nis]; else kec[s.nis] = 1; } else { if (c.checked) extra[s.nis] = 1; else delete extra[s.nis]; }
+              hitung();
+            });
             hitung();
           };
-          const hitung = () => { $('#gc', ov).textContent = Object.keys(pilih).length + ' dipilih'; };
-          $('#gm', ov).onchange = daftar; $('#gk', ov).onchange = (e) => { fk = e.target.value; daftar(); }; $('#gq', ov).oninput = UI.debounce(daftar, 200);
+          $$('[data-k]', ov).forEach(c => c.onchange = () => {
+            const k = c.dataset.k;
+            if (c.checked) { kelas[k] = 1; App.d.siswa.forEach(s => { if (s.kelasId === k) { delete kec[s.nis]; delete extra[s.nis]; } }); }
+            else delete kelas[k];
+            daftar();
+          });
+          $('#gk', ov).onchange = (e) => { fk = e.target.value; daftar(); }; $('#gq', ov).oninput = UI.debounce(daftar, 200);
           daftar();
         }
       });

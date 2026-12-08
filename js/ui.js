@@ -1,6 +1,8 @@
 /* ui.js — Komponen antarmuka: ikon, toast, modal, drawer, tabel (cari/urut/halaman), format */
 (function () {
   'use strict';
+  // Font dimuat di latar (tidak menahan tampilan pertama saat sinyal lambat)
+  (function () { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap'; document.head.appendChild(l); })();
   const P = {
     home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
@@ -178,4 +180,12 @@
   }
 
   window.UI = { hapusLatarPutih, ic, esc, $, $$, inisial, tglPanjang, tglPendek, hariIni, pillStatus, toast, modal, konfirmasi, drawer, tutupDrawer, Tabel, debounce, skel, kosong, muatSkrip, salin, waLink, unduh, opsi, busy, BULAN };
+  /* Tautan "javascript:void 0" hanya penampung klik: cegah navigasinya (CSP memblokir URL javascript:) */
+  document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="javascript:"]'); if (a) e.preventDefault(); }, true);
+  /* Aksi tombol tanpa atribut onclick (aman untuk Content-Security-Policy) */
+  document.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-klik]'); if (k) { const t = document.querySelector(k.dataset.klik); if (t) t.click(); }
+    const w = e.target.closest('[data-wa-buka]'); if (w) { w.classList.remove('pri'); w.textContent = 'Terbuka ✓'; }
+    if (e.target.closest('[data-muat-ulang]')) location.reload();
+  });
 })();

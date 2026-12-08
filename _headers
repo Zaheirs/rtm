@@ -1,0 +1,17 @@
+# Header untuk Cloudflare Pages (diabaikan GitHub Pages).
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# sw.js & config.js & halaman selalu dicek ulang agar pembaruan langsung sampai
+/sw.js
+  Cache-Control: no-cache
+/js/config.js
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/manifest.json
+  Cache-Control: no-cache

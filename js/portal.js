@@ -86,7 +86,7 @@
     App.mode = 'wali';
     const c = API.Store.get('wali');
     if (c) Portal.render(c.d); else $('#app').innerHTML = '<div class="auth">' + UI.kosong('Memuat rapor…', '', '', 'refresh') + '</div>';
-    API.swr('wali', 'wali.boot', {}, (d, dariCache) => { if (!dariCache) Portal.render(d); }, 60000).catch(e => { if (!c) $('#app').innerHTML = '<div class="auth"><div class="card">' + UI.kosong('Tidak bisa memuat', e.message, '<button class="btn pri" onclick="location.reload()">Coba lagi</button>', 'warn') + '</div></div>'; });
+    API.swr('wali', 'wali.boot', {}, (d, dariCache) => { if (!dariCache) Portal.render(d); }, 60000).catch(e => { if (!c) $('#app').innerHTML = '<div class="auth"><div class="card">' + UI.kosong('Tidak bisa memuat', e.message, '<button class="btn pri" data-muat-ulang>Coba lagi</button>', 'warn') + '</div></div>'; });
   };
   let tab = 'hafalan';
   Portal.render = function (d) {

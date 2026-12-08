@@ -1,13 +1,13 @@
 # Panduan Instalasi RTM — Rapor Terpadu MIMU 10 Sebaya
 
-Versi 1.0.2 · MI Miftahul Ulum Ampel Semampir Surabaya
+Versi 1.0.4 · MI Miftahul Ulum Ampel Semampir Surabaya
 
 RTM terdiri dari dua bagian:
 
 | Bagian | Tempat | Isi |
 |---|---|---|
 | **Backend** (server & database) | Google Apps Script + Google Sheets di akun Google madrasah | 13 berkas: `appsscript.json` + 12 berkas `.gs` |
-| **Frontend** (tampilan) | GitHub Pages (`zaheirs.github.io`) | Folder `rtm-frontend` di dalam ZIP |
+| **Frontend** (tampilan) | GitHub + Cloudflare Pages (subdomain pribadi) — atau GitHub Pages | Isi `rtm-frontend-v1.0.3.zip` |
 
 Biaya: **Rp 0**. Perkiraan waktu pasang: 45–60 menit.
 
@@ -55,10 +55,10 @@ Setup membuat otomatis: folder Drive **📁 RTM**, spreadsheet **🗃️ Databas
 
 ---
 
-## B. Frontend (GitHub Pages)
+## B. Frontend (GitHub + Cloudflare Pages)
 
 ### B1. Ekstrak ZIP
-Ekstrak `rtm-frontend.zip`. Folder **`rtm-frontend`** itulah folder proyek; di dalamnya langsung ada `index.html`, `css/`, `js/`, `icons/`.
+Ekstrak `rtm-frontend-v1.0.3.zip`. Folder **`rtm-frontend-v1.0.3`** itulah folder proyek; di dalamnya langsung ada `index.html`, `css/`, `js/`, `icons/`.
 
 ### B2. Isi alamat server
 Buka `js/config.js` dengan Notepad, ganti isinya:
@@ -69,21 +69,26 @@ Simpan.
 
 ### B3. Kirim ke GitHub (sekali)
 1. Buat repository baru di https://github.com/new → nama **`rtm`** → **Public** → jangan centang README.
-2. Buka folder `rtm-frontend` di File Explorer → klik kolom alamat → ketik `powershell` → Enter.
+2. Buka folder `rtm-frontend-v1.0.3` di File Explorer → klik kolom alamat → ketik `powershell` → Enter.
 3. Pastikan `dir` menampilkan `index.html`. Jalankan satu per satu:
    ```
    git init
    git add .
-   git commit -m "RTM v1.0.0"
+   git commit -m "RTM v1.0.3"
    git branch -M main
    git remote add origin https://github.com/Zaheirs/rtm.git
    git push -u origin main
    ```
    Bila diminta password, gunakan **Personal Access Token** (github.com/settings/tokens, centang `repo`).
 
-### B4. Aktifkan GitHub Pages
-Repository → **Settings** → **Pages** → Source **Deploy from a branch** → Branch **main** / **(root)** → **Save**. Centang **Enforce HTTPS**.
-Alamat aplikasi: **https://zaheirs.github.io/rtm/**
+### B4. Terbitkan di Cloudflare Pages
+1. dash.cloudflare.com → **Workers & Pages** → **Create** → klik **Looking to deploy Pages? Get started** (bukan Workers) → **Import an existing Git repository**.
+2. Pilih repository **`rtm`** → **Begin setup**. *Project name* unik (mis. `rtm-mimu`, tidak bisa diubah nanti). *Framework preset* **None**, build command & output dikosongkan → **Save and Deploy**.
+3. Subdomain pribadi (opsional): tab **Custom domains** → **Set up a custom domain** → isi mis. `rtm.domain-anda.sch.id`. Bila DNS domain bukan di Cloudflare, tambahkan record **CNAME** `rtm` → `nama-proyek.pages.dev` di panel DNS penyedia domain → **Activate domain**.
+
+Alternatif: GitHub Pages (Repository → Settings → Pages → Deploy from a branch → main / root). Alamatnya `https://zaheirs.github.io/rtm/`.
+
+> Folder hasil ekstrak inilah folder kerja selamanya. Jangan pindah ke folder baru dengan menyalin isinya, karena folder tersembunyi `.git` tidak ikut tersalin.
 
 Update kode frontend berikutnya cukup: `git add .` → `git commit -m "update"` → `git push`.
 
@@ -91,19 +96,27 @@ Update kode frontend berikutnya cukup: `git add .` → `git commit -m "update"` 
 
 ## C. Setelan awal (oleh admin, sekali)
 
-1. Buka https://zaheirs.github.io/rtm/ → masuk dengan **darurat** + sandi dari A3.
-2. **Pengaturan → Identitas Madrasah**: logo, nama, alamat, NSM/NPSN, kepala madrasah, tahun ajaran, semester, **Alamat aplikasi** (`https://zaheirs.github.io/rtm/`) → Simpan.
+1. Buka alamat situs Anda (subdomain / `…pages.dev`) → masuk dengan **darurat** + sandi dari A3.
+2. **Pengaturan → Identitas Madrasah**: logo, nama, alamat, NSM/NPSN, kepala madrasah, tahun ajaran, semester, **Alamat aplikasi** (alamat situs Anda) → Simpan.
 3. **Pengaturan → Pengguna**: tambahkan akun kepala madrasah (peran *Kepala Madrasah*), operator (*Admin*), dan semua guru (*Guru*). Sandi awal tampil sekali — bagikan ke masing-masing. Saat masuk pertama kali dengan sandi bawaan, mereka langsung ditawari membuat **PIN 6 angka** pribadi (bisa juga lewat foto profil → *Ganti sandi / PIN*).
 4. **Pengaturan → Data Master → Kelas**: sesuaikan nama kelas, isi **Wali Kelas**, dan **Nama di RDM** (persis seperti di template RDM, mis. `VI.A`).
 5. **Data Master → Mapel**: periksa daftar mapel & **Nama di RDM** (persis seperti template, mis. ``Al Qur`an Hadis``).
 6. **Data Master → Penugasan Guru**: pilih guru pengampu tiap mapel per kelas.
 7. **Siswa → Impor**: dari Excel (unduh contoh format) atau langsung dari **template RDM** (NIS, NISN, nama, kelas terbaca otomatis). Lengkapi nama/HP/email wali.
 8. **Pengaturan → Materi Hafalan**: periksa materi & butir (sudah terisi dari rapor Word kelas 1–5). Atur jilid siswa di data siswa (`1` atau `1-2`).
-9. **Pengaturan → Kelompok Tes**: buat kelompok tes per materi dan tunjuk guru penguji.
+9. **Pengaturan → Kelompok Tes**: buat kelompok, pilih **Materi: Semua hafalan siswa**, centang **kelas** (boleh lebih dari satu), lalu pilih **guru penguji**. Seluruh siswa kelas otomatis masuk, termasuk siswa baru; siswa bisa dikeluarkan atau ditambah satu per satu. Satu guru boleh menguji beberapa kelompok. Pilihan *Hanya: (nama materi)* tetap ada untuk ujian satu materi.
 10. **Pengaturan → Token Wali**: buat token sekelas → kirim via tombol WA / cetak kartu.
 11. Selesai — buat akun admin sendiri lalu simpan sandi darurat di tempat aman.
 
 ---
+
+## C2. Pasang di HP (PWA)
+RTM bisa dipasang seperti aplikasi, tanpa Play Store:
+- **Android (Chrome):** buka alamat RTM → tombol **Pasang** di kanan atas (atau menu ⋮ → *Instal aplikasi*).
+- **iPhone (Safari):** tombol **Bagikan** → *Tambahkan ke Layar Utama*. Di iPhone, aplikasi terpasang punya penyimpanan sendiri, jadi perlu **masuk sekali lagi** di dalamnya.
+- Tahan ikon RTM untuk pintasan langsung ke **Setoran**, **Ujian**, atau **Nilai**.
+- **Sinyal putus saat menyimpan** setoran/ujian/nilai: data disimpan di HP (angka kuning di titik status koneksi) dan **terkirim otomatis** saat online. Jangan keluar akun sebelum angka itu hilang.
+- Saat ada versi baru, muncul pita **"Versi baru RTM siap → Muat ulang"**.
 
 ## D. Alur kerja harian & semester
 
@@ -138,6 +151,9 @@ RTM hanya mengisi kolom **Nilai**, **Materi**, **KKTP**, dan **Nama (SUM n)**. K
 | Upgrade versi | Tempel berkas baru → jalankan `pastikanSkema` (menambah kolom/sheet tanpa menghapus data) |
 | Upgrade 1.0.0 → 1.0.1 | Ganti isi `Config.gs`, `Db.gs`, `Auth.gs` → Deploy → Kelola deployment → Versi baru. Kolom `harusGanti` di sheet Pengguna ditambahkan otomatis |
 | Upgrade 1.0.1 → 1.0.2 | Ganti isi `Config.gs`, `Core.gs`, `Db.gs`, `Master.gs` → Deploy → Kelola deployment → Versi baru. Tidak ada kolom/sheet baru; data lama tidak disentuh. Ganti juga frontend (`js/api.js`, `js/app.js`, `js/admin.js`, `sw.js`) |
+| Upgrade 1.0.2 → 1.0.3 | Backend: ganti `Config.gs`, `Db.gs` → Deploy → Kelola deployment → Versi baru. Frontend: timpa semua berkas kecuali `js/config.js` (ada berkas baru `_headers` dan `icons/apple-touch-icon.png`) → push. Tidak ada perubahan data |
+| Upgrade 1.0.2/1.0.3 → 1.0.4 | Backend: ganti `Config.gs`, `Db.gs`, `Master.gs`, `Hafalan.gs`, `Persetujuan.gs` → Deploy → Kelola deployment → Versi baru. Frontend: timpa semua berkas kecuali `js/config.js` → push. Kolom `kelas` & `kecuali` di sheet KelompokTes ditambahkan otomatis; kelompok & nilai lama tidak berubah |
+| PWA di HP menampilkan ERR_FAILED (dipasang saat v1.0.2) | Setelah v1.0.4 terpasang: buka ikon RTM, tutup penuh, buka lagi — HP memperbarui dirinya. Bila masih gagal: buka alamat situs sekali di tab Chrome biasa, lalu buka ikon lagi |
 | Pindah dari spreadsheet lama | Isi `ID_LAMA` di **Migrasi** → `pindaiMigrasi` (cek) → `jalankanMigrasi` |
 | Curiga kebocoran sesi | Jalankan `rotasiSecretSesi` (semua orang masuk ulang; buat token wali baru) |
 | Cadangan | Otomatis setiap Minggu 02.00 ke folder **📂 Cadangan** (8 terakhir disimpan) |
@@ -160,5 +176,6 @@ RTM hanya mengisi kolom **Nilai**, **Materi**, **KKTP**, dan **Nama (SUM n)**. K
 | Ekspor: "belum disetujui" | Nilai akademik kelas harus dikunci wali kelas lalu disetujui kepala |
 | Ekspor: siswa "Tidak ada di RTM" | NIS/NISN berbeda dengan data RDM → samakan di menu Siswa |
 | Wali murid: "Token tidak berlaku" | Token dibuat ulang/dicabut → buat token baru di Token Wali |
-| Tampilan versi lama | Ctrl+Shift+R (laptop) atau tutup-buka aplikasi (HP) |
+| Tampilan versi lama | Ctrl+Shift+R (laptop) atau tutup-buka aplikasi (HP); tunggu pita "Versi baru siap" |
+| Aplikasi terpasang di HP tidak mau terbuka / tidak tersambung (versi ≤ 1.0.2) | Perbarui ke 1.0.3, buka RTM sekali di browser HP, lalu hapus ikon lama dan pasang ulang |
 | Lupa sandi darurat | Jalankan `resetAksesDarurat` di editor |

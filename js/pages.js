@@ -74,7 +74,7 @@
       filter: x => (!f.kelas || x.kelasId === f.kelas) && (!f.jilid || x.jilid === f.jilid) && (!f.status || (x.status || 'aktif') === f.status),
       sort: 'nama', kartuHP: true, selaluInfo: true,
       klik: x => detailSiswa(x),
-      kosong: UI.kosong('Belum ada siswa', 'Tambahkan siswa satu per satu atau impor dari Excel / template RDM.', admin ? '<button class="btn pri" onclick="document.getElementById(\'bImpor\').click()">Impor siswa</button>' : '', 'users'),
+      kosong: UI.kosong('Belum ada siswa', 'Tambahkan siswa satu per satu atau impor dari Excel / template RDM.', admin ? '<button class="btn pri" data-klik="#bImpor">Impor siswa</button>' : '', 'users'),
       setelah: (el) => {
         $$('[data-lihat]', el).forEach(b => b.onclick = () => detailSiswa(App.d.siswaByNis[b.dataset.lihat]));
         $$('[data-ubah]', el).forEach(b => b.onclick = () => formSiswa(App.d.siswaByNis[b.dataset.ubah]));
@@ -194,9 +194,9 @@
       const rev = { Hafal: 'H', Belum: 'B', Mengulang: 'M' };
       entri.forEach(x => { const d = data[x.nis] = data[x.nis] || { m: {} }; const lama = d.s; d.s = rev[x.status]; d.tg = f.tgl; const pr = (d.m[f.materi] = d.m[f.materi] || [0, butir.length]); if (lama !== 'H' && d.s === 'H') pr[0]++; else if (lama === 'H' && d.s !== 'H') pr[0] = Math.max(0, pr[0] - 1); });
       try {
-        const j = await API.call('setoran.save', { kelasId: f.kelas, butirId: f.butir, tanggal: f.tgl, entri }, { tulis: true });
+        const j = await API.call('setoran.save', { kelasId: f.kelas, butirId: f.butir, tanggal: f.tgl, entri }, { tulis: true, antre: true, label: 'Setoran ' + ((butir.find(b => b.id === f.butir) || {}).nama || '') });
         API.Store.set(key, data); Object.keys(ubah).forEach(k => delete ubah[k]); entri.forEach(x => API.Store.del('riw:' + x.nis));
-        render(); toast(j.message);
+        render(); toast(j.message, j.queued ? 'warn' : 'success');
         const i = butir.findIndex(b => b.id === f.butir);
         if (butir[i + 1]) toast('Lanjut ke butir berikutnya: ' + butir[i + 1].nama, 'info', 2500);
       } catch (err) { API.Store.del(key); toast(err.message, 'error'); }
@@ -211,58 +211,137 @@
     const gid = p[0] || (S.ujian && S.ujian.gid) || (grup[0] || {}).id;
     S.ujian = { gid };
     view.innerHTML = head('Ujian Hafalan', 'Penilaian hafalan semester ' + esc(App.d.sem) + ' oleh guru penguji.', App.admin() ? '<a class="btn out" href="#/pengaturan/kelompok">' + ic('gear', 'sm') + 'Atur Kelompok Tes</a>' : '') +
-      (grup.length ? '<div class="grid g-1-2" style="grid-template-columns:minmax(0,300px) minmax(0,1fr)"><div class="side-list">' + grup.map(g => {
-        const m = App.d.materiById[g.materiId] || {}, n = String(g.siswa).split(',').filter(String).length;
-        return '<a class="sel-card ' + (g.id === gid ? 'on' : '') + '" href="#/ujian/' + esc(g.id) + '" style="color:inherit"><div class="row between"><b>' + esc(g.nama) + '</b>' + (g.pengujiId === u.id ? '<span class="pill p-gold">Anda</span>' : '') + '</div><span class="t2">' + esc(m.nama || '?') + ' · Jilid ' + esc(m.jilid || '') + '</span><span class="t2">' + ic('users', 'sm') + ' ' + n + ' siswa · Penguji: ' + esc(App.namaUser(g.pengujiId)) + '</span></a>';
+      (grup.length ? '<select class="inp hide-d" id="gsel" aria-label="Kelompok tes" style="margin-bottom:12px">' + grup.map(g => '<option value="' + esc(g.id) + '"' + (g.id === gid ? ' selected' : '') + '>' + esc(g.nama) + ' · ' + esc(App.labelMateriKelompok(g)) + '</option>').join('') + '</select>' +
+        '<div class="grid g-side"><div class="side-list hide-m">' + grup.map(g => {
+        const m = App.d.materiById[g.materiId] || {}, n = App.anggotaKelompok(g).length;
+        return '<a class="sel-card ' + (g.id === gid ? 'on' : '') + '" href="#/ujian/' + esc(g.id) + '" style="color:inherit"><div class="row between"><b>' + esc(g.nama) + '</b>' + (g.pengujiId === u.id ? '<span class="pill p-gold">Anda</span>' : '') + '</div><span class="t2">' + esc(App.labelMateriKelompok(g)) + (g.materiId ? ' · Jilid ' + esc(m.jilid || '') : '') + '</span><span class="t2">' + ic('users', 'sm') + ' ' + n + ' siswa · Penguji: ' + esc(App.namaUser(g.pengujiId)) + '</span></a>';
       }).join('') + '</div><div id="uj"></div></div>'
         : '<div class="card">' + UI.kosong('Belum ada kelompok tes', semua ? 'Buat kelompok tes dan tunjuk guru penguji di Pengaturan.' : 'Anda belum ditunjuk sebagai penguji pada semester ini.', App.admin() ? '<a class="btn pri" href="#/pengaturan/kelompok">Buat Kelompok Tes</a>' : '', 'badge') + '</div>');
     if (!gid || !App.d.kelompokById[gid]) return;
+    $('#gsel').onchange = (e) => App.go('#/ujian/' + encodeURIComponent(e.target.value));
     const el = $('#uj');
-    let d, nilai = {}, kotor = false;
-    App.muat(el, 'uj:' + gid, 'ujian.get', { kelompokId: gid }, (x) => {
-      d = x; nilai = {};
-      d.siswa.forEach(s => { nilai[s.nis] = { b: Object.assign({}, s.b), p: s.p, c: s.c }; });
-      kotor = false; render();
-    }, 15000);
+    const mq = window.matchMedia('(max-width: 767px)');
+    let modeHp = mq.matches;
+    mq.onchange = () => { if (!document.body.contains(el) || !d) { mq.onchange = null; return; } if (mq.matches !== modeHp) { modeHp = mq.matches; render(); } };
+    let d, mById = {}, nilai = {}, kotor = false;
+    const mOf = (s) => (s.mids || []).map(id => mById[id]).filter(Boolean);
+    const nH = (v, bl) => bl.filter(b => v.b[b.id] === 'H').length;
+    const totalB = (s) => mOf(s).reduce((t, m) => t + m.butir.length, 0);
+    const hafalS = (s) => mOf(s).reduce((t, m) => t + nH(nilai[s.nis], m.butir), 0);
+    const pillP = (p) => p ? '<span class="pill ' + (p === 'Lancar' ? 'p-ok' : p === 'Cukup' ? 'p-gold' : 'p-draf') + '">' + esc(p) + '</span>' : '';
+    const ringkasP = (s) => { const ms = mOf(s), v = nilai[s.nis]; if (ms.length === 1) return pillP(v.p[ms[0].id]); const n = ms.filter(m => v.p[m.id]).length; return '<span class="pill ' + (n === ms.length && n ? 'p-ok' : 'p-draf') + '">' + n + '/' + ms.length + ' materi</span>'; };
+
+    /* ---- Kartu per siswa (HP, dan semua layar bila semua hafalan diuji): tanpa geser ke samping ---- */
+    function isiMateri(s, m, boleh) {
+      const v = nilai[s.nis], dis = boleh ? '' : ' disabled', singkat = m.butir.length > 25;
+      return '<div class="ujk-alat">' + (boleh ? '<button type="button" class="btn sm out" data-all>' + ic('ok', 'sm') + 'Semua hafal</button><button type="button" class="btn sm ghost" data-none>Kosongkan</button>' : '') + '<span class="sp"></span>' + (boleh ? '<span class="small muted">Ketuk butir yang <b>hafal</b></span>' : '') + '</div>' +
+        '<div class="ujk-bt ' + (singkat ? 'no' : 'nama') + '">' + m.butir.map(b => '<button type="button" class="bt' + (v.b[b.id] === 'H' ? ' on' : '') + '" data-b="' + esc(b.id) + '" aria-pressed="' + (v.b[b.id] === 'H') + '" title="' + esc(b.nama) + '"' + dis + '>' + (singkat ? esc(b.no) : '<span class="n">' + esc(b.no) + '</span>' + esc(b.nama)) + '</button>').join('') + '</div>' +
+        (singkat ? '<details class="ujm-nama"><summary class="small muted">Lihat nama butir</summary><div class="chips">' + m.butir.map(b => '<span class="pill p-draf">' + esc(b.no) + '. ' + esc(b.nama) + '</span>').join('') + '</div></details>' : '') +
+        '<span class="lbl">Predikat ' + esc(m.nama) + '</span><div class="seg ujk-p" role="radiogroup" aria-label="Predikat ' + esc(m.nama) + '">' + App.d.predikatHafalan.map(x => '<button type="button" data-p="' + esc(x) + '" class="' + (v.p[m.id] === x ? 'on' : '') + '" role="radio" aria-checked="' + (v.p[m.id] === x) + '"' + dis + '>' + esc(x) + '</button>').join('') + '</div>' +
+        '<label class="lbl">Catatan penguji<input class="inp" data-c value="' + esc(v.c[m.id] || '') + '" maxlength="200" placeholder="Opsional"' + dis + '></label>';
+    }
+    function isiKartu(s, boleh) {
+      const ms = mOf(s);
+      if (!ms.length) return '<div class="empty small">Tidak ada materi hafalan untuk kelas/jilid siswa ini.</div>';
+      if (boleh && s.status !== 'draf') boleh = false;
+      return (s.status !== 'draf' ? '<div class="banner lock" style="margin-top:10px">' + ic('lock') + '<div>Nilai hafalan kelas siswa ini sudah dikunci — hanya bisa dilihat.</div></div>' : '') + ms.map((m, i) => ms.length === 1 ? '<div class="ujm" data-m="' + esc(m.id) + '">' + isiMateri(s, m, boleh) + '</div>' :
+        '<details class="ujm" data-m="' + esc(m.id) + '"' + (i === 0 ? ' open' : '') + '><summary><span class="ujm-nm"><b>' + esc(m.nama) + '</b><span class="t2">Jilid ' + esc(m.jilid) + '</span></span><span class="ujk-sk"><b data-mn>' + nH(nilai[s.nis], m.butir) + '</b>/' + m.butir.length + '</span><span data-mp>' + pillP(nilai[s.nis].p[m.id]) + '</span></summary><div class="ujm-b">' + isiMateri(s, m, boleh) + '</div></details>').join('') +
+        '<div class="ujk-alat" style="margin-top:12px"><span class="sp"></span><button type="button" class="btn sm pri" data-lanjut>Siswa berikutnya ' + ic('arrow', 'sm') + '</button></div>';
+    }
+    function htmlKartu(boleh) {
+      if (!S.ujBuka || !nilai[S.ujBuka]) S.ujBuka = (d.siswa[0] || {}).nis;
+      return '<div class="ujk-list">' + d.siswa.map((s, i) => {
+        const buka = S.ujBuka === s.nis;
+        return '<div class="ujk' + (buka ? ' open' : '') + '" data-nis="' + esc(s.nis) + '"><button type="button" class="ujk-h" aria-expanded="' + buka + '"><span class="ujk-no">' + (i + 1) + '</span><span class="ujk-nm"><b>' + esc(s.nama) + '</b><span class="t2">' + esc((App.d.kelasById[s.kelasId] || {}).nama || '') + '</span></span><span class="ujk-sk"><b data-n>' + hafalS(s) + '</b>/' + totalB(s) + '</span><span data-pp>' + ringkasP(s) + '</span></button><div class="ujk-b">' + (buka ? isiKartu(s, boleh) : '') + '</div></div>';
+      }).join('') + '</div>';
+    }
+    function pasangKartu(boleh) {
+      const tandai = () => App._ujTandai && App._ujTandai();
+      const bukaKartu = (kk) => {
+        $$('.ujk.open', el).forEach(o => { o.classList.remove('open'); $('.ujk-b', o).innerHTML = ''; $('.ujk-h', o).setAttribute('aria-expanded', 'false'); });
+        if (!kk) return;
+        S.ujBuka = kk.dataset.nis; kk.classList.add('open'); $('.ujk-h', kk).setAttribute('aria-expanded', 'true');
+        $('.ujk-b', kk).innerHTML = isiKartu(d.siswa.find(x => x.nis === kk.dataset.nis), boleh); isiAksi(kk);
+        kk.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      };
+      function isiAksi(kk) {
+        const ss = d.siswa.find(x => x.nis === kk.dataset.nis), vv = nilai[ss.nis];
+        const lanjut = $('[data-lanjut]', kk); if (lanjut) lanjut.onclick = () => bukaKartu(kk.nextElementSibling);
+        if (!boleh || ss.status !== 'draf') return;
+        $$('.ujm', kk).forEach(sec => {
+          const m = mById[sec.dataset.m];
+          const sN = () => { const mn = $('[data-mn]', sec); if (mn) mn.textContent = nH(vv, m.butir); $('[data-n]', kk).textContent = hafalS(ss); tandai(); };
+          const setB = (on) => { m.butir.forEach(b => vv.b[b.id] = on ? 'H' : 'B'); $$('.bt', sec).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); sN(); };
+          $$('.bt', sec).forEach(b => b.onclick = () => { const on = vv.b[b.dataset.b] !== 'H'; vv.b[b.dataset.b] = on ? 'H' : 'B'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); sN(); });
+          $('[data-all]', sec).onclick = () => setB(true);
+          $('[data-none]', sec).onclick = () => setB(false);
+          $$('[data-p]', sec).forEach(b => b.onclick = () => {
+            vv.p[m.id] = vv.p[m.id] === b.dataset.p ? '' : b.dataset.p;
+            $$('[data-p]', sec).forEach(x => { x.classList.toggle('on', x.dataset.p === vv.p[m.id]); x.setAttribute('aria-checked', x.dataset.p === vv.p[m.id]); });
+            const mp = $('[data-mp]', sec); if (mp) mp.innerHTML = pillP(vv.p[m.id]);
+            $('[data-pp]', kk).innerHTML = ringkasP(ss); tandai();
+          });
+          $('[data-c]', sec).oninput = (e) => { vv.c[m.id] = e.target.value; tandai(); };
+        });
+      }
+      $$('.ujk', el).forEach(k => {
+        $('.ujk-h', k).onclick = () => k.classList.contains('open') ? bukaKartu(null) : bukaKartu(k);
+        if (k.classList.contains('open')) isiAksi(k);
+      });
+    }
     function render() {
-      const terkunci = d.siswa.some(s => s.status !== 'draf');
+      const terkunci = d.siswa.length > 0 && d.siswa.every(s => s.status !== 'draf');
+      const sebagian = !terkunci && d.siswa.some(s => s.status !== 'draf');
       const boleh = d.bolehUbah && !terkunci;
-      const singkat = d.butir.length > 25;
+      const kartu = modeHp || d.semua || d.materi.length !== 1;
+      const M = d.materi[0] || { id: '', butir: [] }, singkat = M.butir.length > 25;
+      const ket = d.semua ? 'semua hafalan · ' + d.materi.length + ' materi' : M.butir.length + ' butir';
       el.innerHTML = '<div class="card">' +
-        (terkunci ? '<div class="banner lock">' + ic('lock') + '<div>Nilai hafalan kelas sudah dikunci wali kelas / disetujui. Hanya bisa dilihat.</div></div>' : boleh ? '<div class="banner info">' + ic('badge') + '<div>Anda penguji untuk kelompok ini. Centang butir yang <b>hafal</b>, lalu pilih predikat per siswa.</div></div>' : '<div class="banner lock">' + ic('eye') + '<div>Mode lihat — hanya penguji yang dapat mengubah nilai.</div></div>') +
-        '<div class="row" style="margin-bottom:12px"><h3 class="sp">' + esc(d.kelompok.nama) + ' <span class="muted small">· ' + d.butir.length + ' butir</span></h3>' + (boleh ? '<button class="btn out sm" id="bSaran">' + ic('book', 'sm') + 'Isi dari data setoran</button>' : '') + '</div>' +
-        '<div class="tw"><table class="t"><thead><tr><th class="stick">Siswa</th>' + d.butir.map(b => '<th class="c" title="' + esc(b.nama) + '" style="padding:8px 4px;min-width:30px">' + (singkat ? esc(b.no) : esc(b.nama.length > 14 ? b.no : b.nama)) + '</th>').join('') + '<th>Hafal</th><th>Predikat</th><th>Catatan</th></tr></thead><tbody>' +
+        (terkunci ? '<div class="banner lock">' + ic('lock') + '<div>Nilai hafalan kelas sudah dikunci wali kelas / disetujui. Hanya bisa dilihat.</div></div>' : boleh ? '<div class="banner info">' + ic('badge') + '<div>Anda penguji untuk kelompok ini. ' + (d.semua ? 'Buka nama siswa, lalu nilai <b>setiap materi</b>: ketuk butir yang hafal dan pilih predikatnya.' : 'Centang butir yang <b>hafal</b>, lalu pilih predikat per siswa.') + '</div></div>' : '<div class="banner lock">' + ic('eye') + '<div>Mode lihat — hanya penguji yang dapat mengubah nilai.</div></div>') +
+        (sebagian ? '<div class="banner lock">' + ic('lock') + '<div>Sebagian kelas sudah dikunci wali kelas / disetujui. Siswa kelas tersebut hanya bisa dilihat.</div></div>' : '') +
+        '<div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px"><h3 style="flex:1 1 260px;min-width:0">' + esc(d.kelompok.nama) + ' <span class="muted small">· ' + ket + ' · ' + d.siswa.length + ' siswa</span></h3>' + (boleh ? '<button class="btn out sm" id="bSaran">' + ic('book', 'sm') + 'Isi dari data setoran</button>' : '') + '</div>' +
+        (!d.siswa.length ? UI.kosong('Belum ada siswa', 'Kelompok ini belum berisi siswa aktif.', '', 'users') : kartu ? htmlKartu(boleh) : '<div class="tw"><table class="t"><thead><tr><th class="stick">Siswa</th>' + M.butir.map(b => '<th class="c" title="' + esc(b.nama) + '" style="padding:8px 4px;min-width:30px">' + (singkat ? esc(b.no) : esc(b.nama.length > 14 ? b.no : b.nama)) + '</th>').join('') + '<th>Hafal</th><th>Predikat</th><th>Catatan</th></tr></thead><tbody>' +
         d.siswa.map(s => {
-          const v = nilai[s.nis];
-          const n = d.butir.filter(b => v.b[b.id] === 'H').length;
-          return '<tr data-nis="' + esc(s.nis) + '"><td class="stick" style="white-space:nowrap"><b>' + esc(s.nama) + '</b><div class="t2">' + esc((App.d.kelasById[s.kelasId] || {}).nama || '') + (boleh ? ' · <a href="javascript:void 0" data-all>semua</a> · <a href="javascript:void 0" data-none>kosongkan</a>' : '') + '</div></td>' +
-            d.butir.map(b => '<td class="c" style="padding:4px"><input type="checkbox" class="chk-b" data-b="' + esc(b.id) + '" ' + (v.b[b.id] === 'H' ? 'checked' : '') + (boleh ? '' : ' disabled') + ' aria-label="' + esc(s.nama + ' ' + b.nama) + '" style="width:18px;height:18px;accent-color:#1F7A63"></td>').join('') +
-            '<td class="num c"><b data-n>' + n + '</b>/' + d.butir.length + '</td>' +
-            '<td><select class="inp" data-p style="height:34px;min-width:110px"' + (boleh ? '' : ' disabled') + '>' + opsi(App.d.predikatHafalan.map(x => ({ v: x, l: x })), v.p, '—') + '</select></td>' +
-            '<td><input class="txt" data-c value="' + esc(v.c || '') + '" maxlength="200"' + (boleh ? '' : ' disabled') + ' placeholder="Catatan penguji"></td></tr>';
+          const v = nilai[s.nis], bs = boleh && s.status === 'draf';
+          return '<tr data-nis="' + esc(s.nis) + '"' + (bs ? ' data-ok' : '') + '><td class="stick" style="white-space:nowrap"><b>' + esc(s.nama) + '</b><div class="t2">' + esc((App.d.kelasById[s.kelasId] || {}).nama || '') + (bs ? ' · <a href="javascript:void 0" data-all>semua</a> · <a href="javascript:void 0" data-none>kosongkan</a>' : '') + '</div></td>' +
+            M.butir.map(b => '<td class="c" style="padding:4px"><input type="checkbox" class="chk-b" data-b="' + esc(b.id) + '" ' + (v.b[b.id] === 'H' ? 'checked' : '') + (bs ? '' : ' disabled') + ' aria-label="' + esc(s.nama + ' ' + b.nama) + '" style="width:18px;height:18px;accent-color:#1F7A63"></td>').join('') +
+            '<td class="num c"><b data-n>' + nH(v, M.butir) + '</b>/' + M.butir.length + '</td>' +
+            '<td><select class="inp" data-p style="height:34px;min-width:110px"' + (bs ? '' : ' disabled') + ' aria-label="Predikat ' + esc(s.nama) + '">' + opsi(App.d.predikatHafalan.map(x => ({ v: x, l: x })), v.p[M.id], '—') + '</select></td>' +
+            '<td><input class="txt" data-c value="' + esc(v.c[M.id] || '') + '" maxlength="200"' + (bs ? '' : ' disabled') + ' placeholder="Catatan penguji" aria-label="Catatan ' + esc(s.nama) + '"></td></tr>';
         }).join('') + '</tbody></table></div>' +
-        (singkat ? '<details style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Daftar nama butir</summary><div class="chips" style="margin-top:8px">' + d.butir.map(b => '<span class="pill p-draf">' + esc(b.no) + '. ' + esc(b.nama) + '</span>').join('') + '</div></details>' : '') +
+        (singkat ? '<details style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Daftar nama butir</summary><div class="chips" style="margin-top:8px">' + M.butir.map(b => '<span class="pill p-draf">' + esc(b.no) + '. ' + esc(b.nama) + '</span>').join('') + '</div></details>' : '')) +
         (boleh ? '<div class="stickybar"><span class="saved" id="dirty">' + ic('ok', 'sm') + 'Tersimpan</span><span class="sp"></span><button class="btn gold" id="bSimpan">' + ic('save', 'sm') + 'Simpan Nilai</button></div>' : '') + '</div>';
+      if (kartu) pasangKartu(boleh);
       if (!boleh) return;
       const tandai = () => { kotor = true; $('#dirty').innerHTML = ic('edit', 'sm') + 'Ada perubahan belum disimpan'; };
-      $$('tr[data-nis]', el).forEach(tr => {
+      App._ujTandai = tandai;
+      $$('tr[data-ok]', el).forEach(tr => {
         const v = nilai[tr.dataset.nis];
-        const segarN = () => { $('[data-n]', tr).textContent = d.butir.filter(b => v.b[b.id] === 'H').length; };
+        const segarN = () => { $('[data-n]', tr).textContent = nH(v, M.butir); };
         $$('.chk-b', tr).forEach(c => c.onchange = () => { v.b[c.dataset.b] = c.checked ? 'H' : 'B'; segarN(); tandai(); });
-        $('[data-all]', tr).onclick = () => { d.butir.forEach(b => v.b[b.id] = 'H'); $$('.chk-b', tr).forEach(c => c.checked = true); segarN(); tandai(); };
-        $('[data-none]', tr).onclick = () => { d.butir.forEach(b => v.b[b.id] = 'B'); $$('.chk-b', tr).forEach(c => c.checked = false); segarN(); tandai(); };
-        $('[data-p]', tr).onchange = (e) => { v.p = e.target.value; tandai(); };
-        $('[data-c]', tr).oninput = (e) => { v.c = e.target.value; tandai(); };
+        $('[data-all]', tr).onclick = () => { M.butir.forEach(b => v.b[b.id] = 'H'); $$('.chk-b', tr).forEach(c => c.checked = true); segarN(); tandai(); };
+        $('[data-none]', tr).onclick = () => { M.butir.forEach(b => v.b[b.id] = 'B'); $$('.chk-b', tr).forEach(c => c.checked = false); segarN(); tandai(); };
+        $('[data-p]', tr).onchange = (e) => { v.p[M.id] = e.target.value; tandai(); };
+        $('[data-c]', tr).oninput = (e) => { v.c[M.id] = e.target.value; tandai(); };
       });
-      $('#bSaran').onclick = () => { d.siswa.forEach(s => Object.keys(s.saran).forEach(b => { if (!nilai[s.nis].b[b]) nilai[s.nis].b[b] = 'H'; })); render(); tandai(); toast('Butir yang tercatat "Hafal" di setoran harian sudah dicentang. Periksa lalu simpan.', 'info'); };
+      $('#bSaran').onclick = () => { d.siswa.filter(s => s.status === 'draf').forEach(s => Object.keys(s.saran || {}).forEach(b => { if (!nilai[s.nis].b[b]) nilai[s.nis].b[b] = 'H'; })); render(); tandai(); toast('Butir yang tercatat "Hafal" di setoran harian sudah dicentang. Periksa lalu simpan.', 'info'); };
       $('#bSimpan').onclick = (e) => busy(e.currentTarget, async () => {
         try {
-          const j = await API.call('ujian.save', { kelompokId: gid, nilai }, { tulis: true });
-          d.siswa.forEach(s => { s.b = nilai[s.nis].b; s.p = nilai[s.nis].p; s.c = nilai[s.nis].c; });
-          API.Store.set('uj:' + gid, d); kotor = false; $('#dirty').innerHTML = ic('ok', 'sm') + 'Tersimpan'; toast(j.message);
+          const kirim = {}; d.siswa.forEach(s => { if (s.status === 'draf') kirim[s.nis] = nilai[s.nis]; });
+          const j = await API.call('ujian.save', { kelompokId: gid, nilai: kirim }, { tulis: true, antre: true, label: 'Ujian ' + d.kelompok.nama });
+          d.siswa.forEach(s => { const v = nilai[s.nis]; s.b = Object.assign({}, v.b); s.pm = Object.assign({}, v.p); s.cm = Object.assign({}, v.c); });
+          API.Store.set('uj:' + gid, d); kotor = false; $('#dirty').innerHTML = ic('ok', 'sm') + (j.queued ? 'Disimpan di perangkat' : 'Tersimpan'); toast(j.message, j.queued ? 'warn' : 'success');
         } catch (err) { toast(err.message, 'error'); }
       });
     }
+    // dimuat setelah semua fungsi tampilan siap (data cache dipanggil seketika)
+    App.muat(el, 'uj:' + gid, 'ujian.get', { kelompokId: gid }, (x) => {
+      d = x; nilai = {};
+      if (!d.materi) { const g = d.kelompok; d.materi = [Object.assign({}, App.d.materiById[g.materiId] || { id: g.materiId }, { butir: d.butir || [] })]; d.siswa.forEach(s => { s.mids = [g.materiId]; s.pm = { [g.materiId]: s.p }; s.cm = { [g.materiId]: s.c }; }); } // server lama
+      mById = {}; d.materi.forEach(m => mById[m.id] = m);
+      d.siswa.forEach(s => { nilai[s.nis] = { b: Object.assign({}, s.b), p: Object.assign({}, s.pm), c: Object.assign({}, s.cm) }; });
+      kotor = false; render();
+    }, 15000);
   };
 
   /* ================= NILAI AKADEMIK ================= */
@@ -352,10 +431,10 @@
         if ($$('#tN input.err', el).length) { toast('Ada nilai di atas 100. Perbaiki sel yang berwarna merah.', 'error'); return; }
         const kosongSAS = siswa.filter(s => !n[s.nis] || n[s.nis].sas === undefined).length;
         try {
-          const j = await API.call('akd.save', { kelasId, mapelId, defs, nilai: n }, { tulis: true });
-          d.lembar = j.data; d.diperbarui = new Date().toISOString(); API.Store.set(key, d); kotor = false;
-          $('#dirty').innerHTML = ic('ok', 'sm') + 'Tersimpan baru saja';
-          toast(j.message + (kosongSAS ? ' ' + kosongSAS + ' siswa belum punya nilai SAS.' : ''), kosongSAS ? 'warn' : 'success');
+          const j = await API.call('akd.save', { kelasId, mapelId, defs, nilai: n }, { tulis: true, antre: true, label: 'Nilai ' + ((App.d.mapelById[mapelId] || {}).nama || '') + ' ' + ((App.d.kelasById[kelasId] || {}).nama || '') });
+          d.lembar = j.queued ? Object.assign({}, d.lembar, { defs: JSON.parse(JSON.stringify(defs)), n: JSON.parse(JSON.stringify(n)) }) : j.data; d.diperbarui = new Date().toISOString(); API.Store.set(key, d); kotor = false;
+          $('#dirty').innerHTML = ic('ok', 'sm') + (j.queued ? 'Disimpan di perangkat' : 'Tersimpan baru saja');
+          toast(j.message + (kosongSAS ? ' ' + kosongSAS + ' siswa belum punya nilai SAS.' : ''), kosongSAS || j.queued ? 'warn' : 'success');
           API.Store.del('dash');
         } catch (err) { toast(err.message, 'error'); }
       });
@@ -444,7 +523,7 @@
       }
       const st = d.status, step = (lbl, i) => { const urut = ['draf', 'terkunci', 'disetujui'].indexOf(st); return '<span class="st ' + (i < urut || (i === urut && st === 'disetujui') ? 'done' : i === urut ? 'cur' : '') + '"><i>' + (i < urut || (st === 'disetujui' && i === 2) ? '✓' : i + 1) + '</i>' + lbl + '</span>'; };
       const wali = App.waliKelas(kelasId) || App.admin(), kepala = App.kepala();
-      el.innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr)"><div class="card"><div class="card-h"><h3>Hasil Kelas ' + esc(d.kelas) + '</h3>' + (kurang ? '<span class="pill p-warn">' + ic('warn', 'sm') + kurang + ' belum lengkap</span>' : '<span class="pill p-ok">Lengkap</span>') + '</div>' + kiri + '</div>' +
+      el.innerHTML = '<div class="grid g-2-1"><div class="card"><div class="card-h"><h3>Hasil Kelas ' + esc(d.kelas) + '</h3>' + (kurang ? '<span class="pill p-warn">' + ic('warn', 'sm') + kurang + ' belum lengkap</span>' : '<span class="pill p-ok">Lengkap</span>') + '</div>' + kiri + '</div>' +
         '<div class="card" style="align-self:start;position:sticky;top:80px"><h3>Status Persetujuan</h3><div class="stepper">' + step('Draf', 0) + '<span class="ln"></span>' + step('Dikunci', 1) + '<span class="ln"></span>' + step('Disetujui', 2) + '</div>' +
         '<dl class="kv"><dt>Wali kelas</dt><dd>' + esc(d.waliKelas || '-') + '</dd><dt>Dikunci</dt><dd>' + esc(d.kunciOleh ? d.kunciOleh + ' · ' + tglPendek(d.kunciPada) : '-') + '</dd><dt>Disetujui</dt><dd>' + esc(d.setujuOleh ? d.setujuOleh + ' · ' + tglPendek(d.setujuPada) : '-') + '</dd></dl>' +
         (d.catatan ? '<div class="banner warn" style="margin-top:12px">' + ic('warn') + '<div>' + esc(d.catatan) + '</div></div>' : '') +
@@ -484,7 +563,7 @@
     modal({
       judul: 'Kirim pemberitahuan WhatsApp', lebar: true,
       isi: '<div class="banner info" style="margin:0">' + ic('wa') + '<div>Klik <b>Kirim</b> pada tiap wali murid. WhatsApp akan terbuka dengan pesan siap kirim (gratis, tanpa layanan berbayar). ' + (list.length - ada.length) + ' wali belum punya nomor HP.</div></div>' +
-        (ada.length ? '<div class="tw"><table class="t"><thead><tr><th>Siswa</th><th>Wali / No. HP</th><th></th></tr></thead><tbody>' + ada.map(x => '<tr><td>' + esc(x.nama) + '</td><td>' + esc(x.namaWali || '-') + '<div class="t2">' + esc(x.hpWali) + '</div></td><td><a class="btn sm pri" target="_blank" rel="noopener" href="' + esc(UI.waLink(x.hpWali, x.pesan)) + '" onclick="this.classList.remove(\'pri\');this.textContent=\'Terbuka ✓\'">' + ic('wa', 'sm') + 'Kirim</a></td></tr>').join('') + '</tbody></table></div>' : UI.kosong('Belum ada nomor HP wali', 'Lengkapi nomor HP wali di menu Siswa.', '', 'wa'))
+        (ada.length ? '<div class="tw"><table class="t"><thead><tr><th>Siswa</th><th>Wali / No. HP</th><th></th></tr></thead><tbody>' + ada.map(x => '<tr><td>' + esc(x.nama) + '</td><td>' + esc(x.namaWali || '-') + '<div class="t2">' + esc(x.hpWali) + '</div></td><td><a class="btn sm pri" target="_blank" rel="noopener" href="' + esc(UI.waLink(x.hpWali, x.pesan)) + '" data-wa-buka>' + ic('wa', 'sm') + 'Kirim</a></td></tr>').join('') + '</tbody></table></div>' : UI.kosong('Belum ada nomor HP wali', 'Lengkapi nomor HP wali di menu Siswa.', '', 'wa'))
     });
   }
   App.kirimWa = kirimWa;

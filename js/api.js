@@ -27,6 +27,7 @@
   async function kirim(action, data, opts) {
     const url = urlOk();
     if (!url) throw Object.assign(new Error('Konfigurasi belum lengkap: isi GAS_URL di js/config.js.'), { code: 'CONFIG' });
+    if (navigator.onLine === false) throw Object.assign(new Error('Tidak ada koneksi internet.'), { code: 'NET' });
     const tulis = !!opts.tulis;
     const id = opts.reqId || (tulis ? reqId() : '');
     const sesi = Sesi.get();
@@ -69,11 +70,19 @@
       const App = window.App;
       // Kirim versi data induk: bila berubah, server membalas sekalian dengan bundel boot baru (tanpa panggilan 'boot' kedua)
       if (App && App.d && App.d.ver && data && typeof data === 'object' && !Array.isArray(data)) data = Object.assign({}, data, { __ver: App.d.ver });
+      if (opts.antre && !opts.reqId) opts = Object.assign({}, opts, { reqId: reqId() }); // reqId tetap → aman dikirim ulang
       try {
         const j = await kirim(action, data, opts);
         if (j.boot && App && App.setBoot) { Store.set('boot', j.boot); App.setBoot(j.boot); API.bootBaru = Date.now(); delete j.boot; }
         return j;
-      } catch (e) { tanganiAuth(e, action); throw e; }
+      } catch (e) {
+        if (opts.antre && e.code === 'NET') {
+          const d = Object.assign({}, data); delete d.__ver;
+          Antre.tambah({ action, data: d, reqId: opts.reqId, label: opts.label || action, t: Date.now() });
+          return { success: true, queued: true, message: 'Sinyal putus — disimpan di perangkat, dikirim otomatis saat online.' };
+        }
+        tanganiAuth(e, action); throw e;
+      }
     }
     const k = writeEpoch + '|' + action + '|' + JSON.stringify(data || {});
     if (inflight[k]) return inflight[k];
@@ -104,8 +113,37 @@
     }
   }
 
+  /** Antrean simpan luring (setoran/ujian/nilai). Urut sesuai waktu, idempoten lewat reqId. */
+  const Antre = {
+    sibuk: false,
+    daftar() { const c = Store.get('antre'); return (c && c.d) || []; },
+    atur(a) { if (a.length) Store.set('antre', a); else Store.del('antre'); Antre.lencana(); },
+    tambah(x) { const a = Antre.daftar(); a.push(x); Antre.atur(a); },
+    lencana() { const b = document.getElementById('antre'), n = Antre.daftar().length; if (b) { b.hidden = !n; b.textContent = n; b.parentNode.title = n ? n + ' simpanan menunggu dikirim' : 'Status koneksi'; } },
+    async kirim() {
+      if (Antre.sibuk || navigator.onLine === false || !Sesi.get()) return;
+      let a = Antre.daftar(); if (!a.length) return;
+      Antre.sibuk = true; let ok = 0;
+      try {
+        while (a.length) {
+          const x = a[0];
+          try { await kirim(x.action, x.data, { tulis: true, reqId: x.reqId }); ok++; }
+          catch (e) {
+            if (e.code === 'NET' || e.code === 'BUSY' || e.code === 'AUTH') break; // coba lagi nanti
+            if (window.UI) UI.toast('Simpanan "' + x.label + '" ditolak server: ' + e.message, 'error', 8000);
+          }
+          a = Antre.daftar().slice(1); Antre.atur(a);
+        }
+      } finally { Antre.sibuk = false; }
+      if (ok && window.UI) UI.toast(ok + ' simpanan dari perangkat berhasil dikirim.', 'success');
+    }
+  };
+  window.addEventListener('online', () => setTimeout(Antre.kirim, 1500));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Antre.kirim(); });
+  setInterval(() => { if (Antre.daftar().length) Antre.kirim(); }, 30000);
+
   window.Perf = {
     log: [], catat(a, ms) { this.log.push({ a, ms, t: Date.now() }); if (this.log.length > 50) this.log.shift(); }
   };
-  window.API = { call, swr, Store, Sesi, reqId, urlOk };
+  window.API = { call, swr, Store, Sesi, reqId, urlOk, Antre };
 })();
